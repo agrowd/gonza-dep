@@ -2587,3 +2587,18 @@
   - Arquitectura flex columna (`.modalContentFlexShell` con `.fixedModalHeader` fijo fuera del scroll + `.modalScrollBody` único scrolleable), eliminando 100% `position: sticky` y `backdrop-filter` en móvil.
   - Despeje superior extra bajo la Dynamic Island / barra de estado.
   - Cierre instantáneo `onTouchStart` + `onTouchEnd` + `onClick` (deduplicado 350ms + `activeElement.blur()`) en la `×` superior y en `✕ Cerrar Ficha`.
+
+
+---
+
+## Sesión: 30 de Noviembre de 2026 (D-197 — Condiciones de Elegibilidad para Gestión en Comisión por Captador)
+
+### Solicitud del Usuario (`media_1796044102116_350238c7.jpg`):
+- **Recuperado**: solo aparece si el turno anterior fue `Cancelado`, `Va a avisar`, `Finalizado`, `Mantenimiento`, `No asistió`, o `Realizado` (pero NO cuando se agendó con `Siguiente Turno`).
+- **Alta por Redes**: solo aparece si el cliente tiene Canal de Adquisición por `Redes` y es su primer turno (dura solo en el primer turno).
+- Si no cumple estas condiciones, no aparecen las opciones de Gestión.
+
+### Implementación (D-197):
+- Creado `src/lib/comisionGestion.js` (`isRedesCanal`, `isPrevTurnoRecuperable`, `getEligibleComisionGestiones`).
+- Validación y enriquecimiento en `src/app/api/admin/turnos/ultimo-cliente/route.js`, `src/app/api/admin/turnos/route.js` y `src/app/api/admin/turnos/[id]/route.js`.
+- Renderizado condicional estricto del selector `🏷️ Gestión` en Nuevo Turno, Editar Turno y Detalle Turno dentro de `src/app/admin/agenda/page.js`.

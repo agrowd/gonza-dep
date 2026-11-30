@@ -6,6 +6,7 @@ import { calculateTurnDetails } from '@/lib/calculations.js';
 import { sendConfirmationEmail } from '@/lib/email.js';
 import { normalizeWhatsApp, sendWhatsAppMessage, sendNewClientWelcomeImages, parseTemplate } from '@/lib/whatsapp.js';
 import { syncActiveFutureTurnosPrices } from '@/lib/turnoPriceSync.js';
+import { getEligibleComisionGestiones } from '@/lib/comisionGestion.js';
 
 let lastTurnosSyncTimestamp = 0;
 
@@ -212,6 +213,7 @@ export async function GET(request) {
                 horaFin: true,
                 estado: true,
                 subEstado: true,
+                createdAt: true,
                 zonas: true,
                 valorTotal: true,
                 valorSeña: true,
@@ -529,7 +531,25 @@ export async function POST(request) {
     const comisionUser = comisionUsuarioId ? String(comisionUsuarioId) : null;
     const comisionPct = comisionUser && comisionPorcentaje !== undefined && comisionPorcentaje !== null ? Number(comisionPorcentaje) : 0;
     const calcComisionMonto = comisionUser && comisionPct > 0 ? Math.round((finalValorTotal * comisionPct) / 100) : 0;
-    const finalComisionGestion = comisionUser && comisionGestion ? String(comisionGestion) : null;
+    let finalComisionGestion = null;
+    if (comisionUser && comisionGestion) {
+      const candidateGestion = String(comisionGestion);
+      const clientTurnosForEligibility = finalClienteId
+        ? await prisma.turno.findMany({
+            where: { clienteId: finalClienteId, estado: { not: 'BLOQUEADO' } },
+            select: { id: true, fecha: true, horaInicio: true, estado: true, subEstado: true, createdAt: true }
+          })
+        : [];
+      const eligibility = getEligibleComisionGestiones({
+        currentTurno: { fecha: targetDate, horaInicio },
+        cliente: clientRecord,
+        clientTurnos: clientTurnosForEligibility,
+        isSiguienteTurno: Boolean(prevTurnoId)
+      });
+      if (eligibility.options.some(opt => opt.value === candidateGestion)) {
+        finalComisionGestion = candidateGestion;
+      }
+    }
 
     // Create appointment
     const newTurno = await prisma.turno.create({

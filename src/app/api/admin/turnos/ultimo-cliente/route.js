@@ -29,17 +29,39 @@ export async function GET(request) {
       return NextResponse.json({ found: false });
     }
 
-    // Buscar el último turno del cliente (ordenado por fecha DESC, createdAt DESC)
+    // Consultar datos del cliente (saldo a favor, canal de adquisición y sesiones previas para D-197)
+    const clienteData = await prisma.cliente.findUnique({
+      where: { id: targetClienteId },
+      select: {
+        id: true,
+        nombreCompleto: true,
+        saldoAFavor: true,
+        canalAdquisicion: true,
+        sesionesPrevias: true
+      }
+    });
+
+    // Buscar el último turno real del cliente (excluyendo BLOQUEADO, ordenado por fecha DESC, createdAt DESC)
     const ultimoTurno = await prisma.turno.findFirst({
-      where: { clienteId: targetClienteId },
+      where: {
+        clienteId: targetClienteId,
+        estado: { not: 'BLOQUEADO' }
+      },
       orderBy: [
         { fecha: 'desc' },
+        { horaInicio: 'desc' },
         { createdAt: 'desc' }
       ]
     });
 
     if (!ultimoTurno) {
-      return NextResponse.json({ found: false });
+      return NextResponse.json({
+        found: false,
+        clienteId: targetClienteId,
+        clienteCanalAdquisicion: clienteData?.canalAdquisicion || 'ORGANICO',
+        clienteSesionesPrevias: Number(clienteData?.sesionesPrevias || 0),
+        saldoAFavor: Number(clienteData?.saldoAFavor || 0)
+      });
     }
 
     // Parsear zonas
@@ -52,12 +74,6 @@ export async function GET(request) {
 
     let computedSeñaEstado = ultimoTurno.señaEstado;
     let computedValorSeña = ultimoTurno.valorSeña;
-
-    // Consultar saldo a favor persistido en la ficha del cliente
-    const clienteData = await prisma.cliente.findUnique({
-      where: { id: targetClienteId },
-      select: { id: true, nombreCompleto: true, saldoAFavor: true }
-    });
 
     const clienteSaldoAFavor = Number(clienteData?.saldoAFavor || 0);
 
@@ -92,7 +108,11 @@ export async function GET(request) {
       found: true,
       turnoId: ultimoTurno.id,
       fecha: ultimoTurno.fecha,
+      horaInicio: ultimoTurno.horaInicio,
       estado: ultimoTurno.estado,
+      subEstado: ultimoTurno.subEstado || null,
+      clienteCanalAdquisicion: clienteData?.canalAdquisicion || 'ORGANICO',
+      clienteSesionesPrevias: Number(clienteData?.sesionesPrevias || 0),
       señaEstado: computedSeñaEstado, // 'CONSERVADA' | 'PERDIDA' | null
       valorTotal: ultimoTurno.valorTotal,
       valorSeña: computedValorSeña,

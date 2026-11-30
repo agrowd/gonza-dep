@@ -3625,3 +3625,12 @@ Gonzalo Siri reportó en WhatsApp (`media_1794880228474_3af04c0b.jpg`): *"Turnos
 - [x] Refactorizar modal de detalle a `createPortal(..., document.body)` + flex-shell sin `position: sticky` (`.fixedModalHeader` fuera del scroll + `.modalScrollBody` independiente) y sin `backdrop-filter` en móvil.
 - [x] Reincorporar cierre instantáneo `onTouchStart` + `onTouchEnd` + `onClick` deduplicado con `activeElement.blur()` en la `×` superior y en `✕ Cerrar Ficha`.
 - [ ] Compilar (`npm run build`), pushear a `main` y `staging`, y desplegar Producción (`:3006`) y Staging (`:3008`).
+
+
+## 📅 Sesión: 30 de Noviembre de 2026 (D-197 — Condiciones de Elegibilidad en Gestión de Comisión por Captador)
+
+### 🎯 Tareas en curso / Objetivos
+- [x] Crear helper compartido `src/lib/comisionGestion.js` con las reglas exactas de `RECUPERADO` (turno anterior Cancelado / Va a avisar / Finalizado / Mantenimiento / No asistió / Realizado sin Siguiente Turno) y `ALTA_POR_REDES` (canal Redes + primer turno).
+- [x] Actualizar `GET /api/admin/turnos/ultimo-cliente`, `GET/POST /api/admin/turnos` y `GET/PUT /api/admin/turnos/[id]` para exponer metadatos de historial/canal y validar `comisionGestion` en servidor.
+- [x] Actualizar `src/app/admin/agenda/page.js` (Nuevo Turno, Editar Turno y Detalle Turno) para mostrar solo las opciones elegibles de Gestión y ocultar el selector completo si no cumple ninguna condición.
+- [ ] Compilar (`npm run build`), pushear a `main` y `staging`, y desplegar Producción (`:3006`) y Staging (`:3008`).

@@ -10,6 +10,7 @@ import { formatDisplayPhone, parsePhoneCountryAndNumber, buildFullPhone } from '
 import { formatMilesInput, cleanMilesInput } from '@/lib/formatNumber.js';
 import { DEFAULT_ZONAS_OTROS, parseZonasOtrosLista } from '@/lib/zonasOtros.js';
 import { safeUnlockBodyScroll, safeLockBodyScroll } from '@/lib/scrollLock.js';
+import { getEligibleComisionGestiones } from '@/lib/comisionGestion.js';
 
 // Timezone-safe YYYY-MM-DD formatter (avoids UTC offset shifts)
 const toYYYYMMDD = (dateInput) => {
@@ -3250,6 +3251,8 @@ export default function AgendaPage() {
                 señaEstado: 'SALDO_A_FAVOR'
               }));
             }
+          } else if (data && data.clienteId) {
+            setLastClientTurnoInfo(data);
           } else {
             setLastClientTurnoInfo(null);
           }
@@ -5736,22 +5739,39 @@ export default function AgendaPage() {
                         <span style={{ position: 'absolute', right: '0.55rem', fontWeight: 800, color: 'var(--color-gold)', pointerEvents: 'none' }}>%</span>
                       </div>
                     </div>
-                    <div style={{ marginTop: '0.55rem' }}>
-                      <label className={styles.inputLabel} style={{ fontSize: '0.78rem', color: '#475569', fontWeight: 700, marginBottom: '0.25rem', display: 'block' }}>
-                        🏷️ Gestión
-                      </label>
-                      <select
-                        disabled={!editTurno.comisionUsuarioId}
-                        value={editTurno.comisionGestion || ''}
-                        onChange={(e) => setEditTurno(prev => ({ ...prev, comisionGestion: e.target.value }))}
-                        className={styles.input}
-                        style={{ fontWeight: 600, backgroundColor: editTurno.comisionUsuarioId ? '#ffffff' : '#f1f5f9' }}
-                      >
-                        <option value="">-- Seleccionar gestión --</option>
-                        <option value="RECUPERADO">🔄 Recuperado</option>
-                        <option value="ALTA_POR_REDES">📱 Alta por Redes</option>
-                      </select>
-                    </div>
+                    {(() => {
+                      const editElig = getEligibleComisionGestiones({
+                        currentTurno: selectedTurno ? {
+                          ...selectedTurno,
+                          fechaStr: editTurno.fechaStr || selectedTurno.fecha,
+                          horaInicio: editTurno.horaInicio || selectedTurno.horaInicio
+                        } : null,
+                        cliente: selectedTurno?.cliente
+                      });
+                      if (editElig.options.length === 0) return null;
+                      const safeEditGestion = editElig.options.some(o => o.value === editTurno.comisionGestion)
+                        ? editTurno.comisionGestion
+                        : '';
+                      return (
+                        <div style={{ marginTop: '0.55rem' }}>
+                          <label className={styles.inputLabel} style={{ fontSize: '0.78rem', color: '#475569', fontWeight: 700, marginBottom: '0.25rem', display: 'block' }}>
+                            🏷️ Gestión
+                          </label>
+                          <select
+                            disabled={!editTurno.comisionUsuarioId}
+                            value={safeEditGestion}
+                            onChange={(e) => setEditTurno(prev => ({ ...prev, comisionGestion: e.target.value }))}
+                            className={styles.input}
+                            style={{ fontWeight: 600, backgroundColor: editTurno.comisionUsuarioId ? '#ffffff' : '#f1f5f9' }}
+                          >
+                            <option value="">-- Seleccionar gestión --</option>
+                            {editElig.options.map(opt => (
+                              <option key={opt.value} value={opt.value}>{opt.label}</option>
+                            ))}
+                          </select>
+                        </div>
+                      );
+                    })()}
                   </div>
                 </div>
 
@@ -7384,30 +7404,43 @@ export default function AgendaPage() {
                       </div>
                     </div>
 
-                    <div>
-                      <label style={{ fontSize: '0.78rem', fontWeight: 700, color: '#475569', display: 'block', marginBottom: '0.25rem' }}>
-                        🏷️ Gestión
-                      </label>
-                      <select
-                        disabled={!tempComisionUsuarioId}
-                        value={tempComisionGestion}
-                        onChange={(e) => setTempComisionGestion(e.target.value)}
-                        style={{
-                          width: '100%',
-                          padding: '0.45rem 0.6rem',
-                          borderRadius: '7px',
-                          border: '1.5px solid #cbd5e1',
-                          fontSize: '0.86rem',
-                          fontWeight: 600,
-                          backgroundColor: tempComisionUsuarioId ? '#ffffff' : '#f1f5f9',
-                          color: '#1e293b'
-                        }}
-                      >
-                        <option value="">-- Seleccionar gestión --</option>
-                        <option value="RECUPERADO">🔄 Recuperado</option>
-                        <option value="ALTA_POR_REDES">📱 Alta por Redes</option>
-                      </select>
-                    </div>
+                    {(() => {
+                      const detElig = getEligibleComisionGestiones({
+                        currentTurno: selectedTurno,
+                        cliente: selectedTurno?.cliente
+                      });
+                      if (detElig.options.length === 0) return null;
+                      const safeDetGestion = detElig.options.some(o => o.value === tempComisionGestion)
+                        ? tempComisionGestion
+                        : '';
+                      return (
+                        <div>
+                          <label style={{ fontSize: '0.78rem', fontWeight: 700, color: '#475569', display: 'block', marginBottom: '0.25rem' }}>
+                            🏷️ Gestión
+                          </label>
+                          <select
+                            disabled={!tempComisionUsuarioId}
+                            value={safeDetGestion}
+                            onChange={(e) => setTempComisionGestion(e.target.value)}
+                            style={{
+                              width: '100%',
+                              padding: '0.45rem 0.6rem',
+                              borderRadius: '7px',
+                              border: '1.5px solid #cbd5e1',
+                              fontSize: '0.86rem',
+                              fontWeight: 600,
+                              backgroundColor: tempComisionUsuarioId ? '#ffffff' : '#f1f5f9',
+                              color: '#1e293b'
+                            }}
+                          >
+                            <option value="">-- Seleccionar gestión --</option>
+                            {detElig.options.map(opt => (
+                              <option key={opt.value} value={opt.value}>{opt.label}</option>
+                            ))}
+                          </select>
+                        </div>
+                      );
+                    })()}
 
                     {(tempComisionUsuarioId !== (selectedTurno.comisionUsuarioId || '') || Number(tempComisionPorcentaje || 0) !== Number(selectedTurno.comisionPorcentaje || 0) || (tempComisionGestion || '') !== (selectedTurno.comisionGestion || '')) && (
                       <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '0.2rem' }}>
@@ -7944,6 +7977,8 @@ export default function AgendaPage() {
                                     } else if (data.metodoPago) {
                                       setNewTurno(prev => ({ ...prev, metodoPago: data.metodoPago }));
                                     }
+                                  } else if (data && data.clienteId) {
+                                    setLastClientTurnoInfo(data);
                                   } else {
                                     setLastClientTurnoInfo(null);
                                   }
@@ -8766,22 +8801,44 @@ export default function AgendaPage() {
                       <span style={{ position: 'absolute', right: '0.55rem', fontWeight: 800, color: 'var(--color-gold)', pointerEvents: 'none' }}>%</span>
                     </div>
                   </div>
-                  <div style={{ marginTop: '0.55rem' }}>
-                    <label className={styles.inputLabel} style={{ fontSize: '0.78rem', color: '#475569', fontWeight: 700, marginBottom: '0.25rem', display: 'block' }}>
-                      🏷️ Gestión
-                    </label>
-                    <select
-                      disabled={!newTurno.comisionUsuarioId}
-                      value={newTurno.comisionGestion || ''}
-                      onChange={(e) => setNewTurno(prev => ({ ...prev, comisionGestion: e.target.value }))}
-                      className={styles.input}
-                      style={{ fontWeight: 600, backgroundColor: newTurno.comisionUsuarioId ? '#ffffff' : '#f1f5f9' }}
-                    >
-                      <option value="">-- Seleccionar gestión --</option>
-                      <option value="RECUPERADO">🔄 Recuperado</option>
-                      <option value="ALTA_POR_REDES">📱 Alta por Redes</option>
-                    </select>
-                  </div>
+                  {(() => {
+                    const matchedClient = newTurno.clienteId
+                      ? allClients.find(c => String(c.id) === String(newTurno.clienteId))
+                      : null;
+                    const newElig = getEligibleComisionGestiones({
+                      currentTurno: {
+                        fechaStr: newTurno.fechaStr,
+                        horaInicio: newTurno.horaInicio
+                      },
+                      cliente: matchedClient,
+                      clientTurnos: matchedClient?.turnos,
+                      fallbackPrevTurno: lastClientTurnoInfo,
+                      isSiguienteTurno: Boolean(newTurno.prevTurnoId) || isNextScheduling
+                    });
+                    if (newElig.options.length === 0) return null;
+                    const safeNewGestion = newElig.options.some(o => o.value === newTurno.comisionGestion)
+                      ? newTurno.comisionGestion
+                      : '';
+                    return (
+                      <div style={{ marginTop: '0.55rem' }}>
+                        <label className={styles.inputLabel} style={{ fontSize: '0.78rem', color: '#475569', fontWeight: 700, marginBottom: '0.25rem', display: 'block' }}>
+                          🏷️ Gestión
+                        </label>
+                        <select
+                          disabled={!newTurno.comisionUsuarioId}
+                          value={safeNewGestion}
+                          onChange={(e) => setNewTurno(prev => ({ ...prev, comisionGestion: e.target.value }))}
+                          className={styles.input}
+                          style={{ fontWeight: 600, backgroundColor: newTurno.comisionUsuarioId ? '#ffffff' : '#f1f5f9' }}
+                        >
+                          <option value="">-- Seleccionar gestión --</option>
+                          {newElig.options.map(opt => (
+                            <option key={opt.value} value={opt.value}>{opt.label}</option>
+                          ))}
+                        </select>
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 {newTurno.estado !== 'BLOQUEADO' && (

@@ -5,6 +5,7 @@ import prisma from '@/lib/db.js';
 import { sendWhatsAppMessage, parseTemplate, parseWppTemplate, formatCurrencyArs } from '@/lib/whatsapp.js';
 import { sendNoShowEmail, sendCancellationEmail, sendRescheduleEmail } from '@/lib/email.js';
 import { canSendNotification } from '@/lib/notifications.js';
+import { getEligibleComisionGestiones } from '@/lib/comisionGestion.js';
 
 // Helper to format date
 function formatDate(date) {
@@ -141,6 +142,7 @@ export async function GET(request, { params }) {
                 horaFin: true,
                 estado: true,
                 subEstado: true,
+                createdAt: true,
                 zonas: true,
                 valorTotal: true,
                 valorSeña: true,
@@ -697,7 +699,34 @@ export async function PUT(request, { params }) {
       updateData.comisionPorcentaje = comisionPorcentaje !== '' && comisionPorcentaje !== null ? Number(comisionPorcentaje) : 0;
     }
     if (body.comisionGestion !== undefined) {
-      updateData.comisionGestion = body.comisionGestion ? String(body.comisionGestion) : null;
+      const candidateGestion = body.comisionGestion ? String(body.comisionGestion) : null;
+      if (candidateGestion && oldTurn.clienteId) {
+        const [clForElig, turnosForElig] = await Promise.all([
+          prisma.cliente.findUnique({
+            where: { id: oldTurn.clienteId },
+            select: { canalAdquisicion: true, sesionesPrevias: true }
+          }),
+          prisma.turno.findMany({
+            where: { clienteId: oldTurn.clienteId, estado: { not: 'BLOQUEADO' } },
+            select: { id: true, fecha: true, horaInicio: true, estado: true, subEstado: true, createdAt: true }
+          })
+        ]);
+        const eligibility = getEligibleComisionGestiones({
+          currentTurno: {
+            id: oldTurn.id,
+            fecha: updateData.fecha || oldTurn.fecha,
+            horaInicio: updateData.horaInicio || oldTurn.horaInicio,
+            createdAt: oldTurn.createdAt
+          },
+          cliente: clForElig,
+          clientTurnos: turnosForElig
+        });
+        updateData.comisionGestion = eligibility.options.some(opt => opt.value === candidateGestion)
+          ? candidateGestion
+          : null;
+      } else {
+        updateData.comisionGestion = null;
+      }
     }
     // Calculate or recalculate comisionMonto
     const effectiveComisionUser = updateData.comisionUsuarioId !== undefined ? updateData.comisionUsuarioId : oldTurn.comisionUsuarioId;
@@ -722,7 +751,27 @@ export async function PUT(request, { params }) {
       where: { id },
       data: updateData,
       include: {
-        cliente: true,
+        cliente: {
+          include: {
+            turnos: {
+              select: {
+                id: true,
+                fecha: true,
+                horaInicio: true,
+                horaFin: true,
+                estado: true,
+                subEstado: true,
+                createdAt: true,
+                zonas: true,
+                valorTotal: true,
+                valorSeña: true,
+                saldoPendiente: true,
+                senasCobradasIds: true
+              },
+              orderBy: { fecha: 'desc' }
+            }
+          }
+        },
         box: {
           select: {
             id: true,
