@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import styles from './agenda.module.css';
 import { calculateTurnDetails } from '@/lib/calculations.js';
@@ -3447,13 +3448,25 @@ export default function AgendaPage() {
   };
 
 
+  const closeTouchStartRef = useRef(null);
+  const lastCloseTriggerRef = useRef(0);
+
   const handleCloseDetailsModal = async () => {
+    try {
+      if (typeof document !== 'undefined' && document.activeElement && typeof document.activeElement.blur === 'function') {
+        document.activeElement.blur();
+      }
+    } catch {}
     // Auto-guardar silenciosamente observaciones del turno y generales si fueron editadas (D-158)
-    if (selectedTurno && tempTurnoObservaciones !== (selectedTurno.observaciones || '')) {
-      handleSaveTurnoObservaciones(true).catch(e => console.error('Error auto-saving turno obs:', e));
-    }
-    if (selectedTurno && ((selectedTurno.clienteId && tempClientObservaciones !== (selectedTurno.cliente?.observaciones || '')) || (tempClientNotasGonzalo || '').trim() !== (selectedTurno.notasGonzalo || '').trim())) {
-      handleSaveClientObservaciones(true).catch(e => console.error('Error auto-saving client obs:', e));
+    try {
+      if (selectedTurno && tempTurnoObservaciones !== (selectedTurno.observaciones || '')) {
+        handleSaveTurnoObservaciones(true).catch(e => console.error('Error auto-saving turno obs:', e));
+      }
+      if (selectedTurno && ((selectedTurno.clienteId && tempClientObservaciones !== (selectedTurno.cliente?.observaciones || '')) || (tempClientNotasGonzalo || '').trim() !== (selectedTurno.notasGonzalo || '').trim())) {
+        handleSaveClientObservaciones(true).catch(e => console.error('Error auto-saving client obs:', e));
+      }
+    } catch (e) {
+      console.error('Error triggering silent auto-save on close:', e);
     }
     safeUnlockBodyScroll();
     setIsDetailsOpen(false);
@@ -3469,6 +3482,38 @@ export default function AgendaPage() {
       const targetClientId = fromClientId;
       setFromClientId(null);
       window.location.href = `/admin/clientes?id=${targetClientId}`;
+    }
+  };
+
+  // Disparo inmediato a prueba de iOS WebKit (evita que Safari trague onClick tras scroll/teclado/select - D-196)
+  const triggerSafeCloseDetails = (e) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    const now = Date.now();
+    if (now - lastCloseTriggerRef.current < 350) return;
+    lastCloseTriggerRef.current = now;
+    handleCloseDetailsModal();
+  };
+
+  const handleCloseBtnTouchStart = (e) => {
+    const t = e.touches && e.touches[0];
+    if (t) {
+      closeTouchStartRef.current = { x: t.clientX, y: t.clientY };
+    }
+  };
+
+  const handleCloseBtnTouchEnd = (e) => {
+    const t = e.changedTouches && e.changedTouches[0];
+    const start = closeTouchStartRef.current;
+    closeTouchStartRef.current = null;
+    if (t && start) {
+      const dx = Math.abs(t.clientX - start.x);
+      const dy = Math.abs(t.clientY - start.y);
+      if (dx < 18 && dy < 18) {
+        triggerSafeCloseDetails(e);
+      }
     }
   };
 
@@ -4967,8 +5012,8 @@ export default function AgendaPage() {
         )}
       </div>
 
-      {/* MODAL 1: Appointment Details */}
-      {isDetailsOpen && selectedTurno && (
+      {/* MODAL 1: Appointment Details (Portaled to document.body + flex shell sin sticky ni backdrop-filter - D-196) */}
+      {isDetailsOpen && selectedTurno && typeof document !== 'undefined' && createPortal(
         <div
           className={styles.modalOverlay}
           onClick={(e) => {
@@ -4976,19 +5021,30 @@ export default function AgendaPage() {
               if (isEditing) {
                 setIsEditing(false);
               } else {
-                handleCloseDetailsModal();
+                triggerSafeCloseDetails(e);
               }
             }
           }}
         >
-          <div className={`glass-card premium-border ${styles.modalContent}`} onClick={(e) => e.stopPropagation()}>
+          <div
+            className={`premium-border ${styles.modalContent} ${!isEditing ? styles.modalContentFlexShell : ''}`}
+            onClick={(e) => e.stopPropagation()}
+          >
             {isEditing ? (
               <form onSubmit={handleSaveEditTurno}>
                 <div className={styles.modalHeader}>
                   <h3 style={{ fontSize: '1.2rem', color: 'var(--color-gold)' }}>
                     Editar / Reprogramar Turno
                   </h3>
-                  <button type="button" onClick={() => setIsEditing(false)} className={styles.closeBtn} aria-label="Volver a la ficha del turno">&times;</button>
+                  <button
+                    type="button"
+                    onTouchEnd={(e) => { e.preventDefault(); e.stopPropagation(); setIsEditing(false); }}
+                    onClick={(e) => { e.preventDefault(); e.stopPropagation(); setIsEditing(false); }}
+                    className={styles.closeBtn}
+                    aria-label="Volver a la ficha del turno"
+                  >
+                    &times;
+                  </button>
                 </div>
                 <div className={styles.detailGrid}>
                   <div className={styles.detailItem} style={{ gridColumn: '1 / -1' }}>
@@ -5712,8 +5768,8 @@ export default function AgendaPage() {
               </form>
             ) : (
               <>
-                {/* CABECERA FIJA (STICKY HEADER): Cliente, Zonas y botón X para cerrar */}
-                <div className={styles.stickyModalHeader}>
+                {/* CABECERA FIJA FLEX (NO sticky, FUERA del scroll — inmune a bugs de hit-test en iOS WebKit - D-196) */}
+                <div className={styles.fixedModalHeader}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.75rem' }}>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div>
@@ -5743,7 +5799,9 @@ export default function AgendaPage() {
 
                     <button
                       type="button"
-                      onClick={handleCloseDetailsModal}
+                      onTouchStart={handleCloseBtnTouchStart}
+                      onTouchEnd={handleCloseBtnTouchEnd}
+                      onClick={triggerSafeCloseDetails}
                       className={styles.closeBtn}
                       title="Cerrar detalle"
                       aria-label="Cerrar detalle"
@@ -5753,6 +5811,8 @@ export default function AgendaPage() {
                   </div>
                 </div>
 
+                {/* CUERPO SCROLLEABLE INDEPENDIENTE (único contenedor con scroll vertical) */}
+                <div className={styles.modalScrollBody}>
                 <div className={styles.detailGrid}>
                   <div className={styles.detailItem}>
                     <span className={styles.detailLabel}>Día</span>
@@ -7593,7 +7653,9 @@ export default function AgendaPage() {
                   <div style={{ marginTop: '1.25rem', width: '100%', boxSizing: 'border-box' }}>
                     <button
                       type="button"
-                      onClick={handleCloseDetailsModal}
+                      onTouchStart={handleCloseBtnTouchStart}
+                      onTouchEnd={handleCloseBtnTouchEnd}
+                      onClick={triggerSafeCloseDetails}
                       className="btn"
                       style={{
                         width: '100%',
@@ -7619,10 +7681,12 @@ export default function AgendaPage() {
                     </button>
                   </div>
                 </div>
+                </div>
               </>
             )}
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* CANCELLATION MODAL */}

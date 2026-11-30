@@ -2571,3 +2571,19 @@
 - `src/app/api/admin/estadisticas/route.js` y `src/app/api/admin/estadisticas/consolidado-mensual/route.js`: lectura de `alta_turno_work_start`, `alta_turno_work_end` y `alta_turno_work_days` para calcular capacidad diaria, días laborales y recorte de bloqueos en `% Ocupación de Agenda`.
 - `src/app/api/admin/estadisticas/route.js`: histograma de zonas enriquecido con `servicioId`, `servicioNombre`, `esOtros`, lista de `servicios` y `defaultServicioId` (Depilación Láser), sumando subzonas de `Otros:` que coincidan estrictamente con `zonas_otros_lista`.
 - `src/app/admin/estadisticas/page.js`: subtítulo dinámico de horario en tarjeta de ocupación, barra `🏷️ Filtrar por Servicio` (default Depilación Láser), y visualización de zonas `Otros` con badge identificatorio en píldoras e histograma.
+
+
+---
+
+## Sesión: 30 de Noviembre de 2026 (D-196 / ERR-78 — Fix Definitivo Cierre de Ficha de Turno en iPhone)
+
+### Solicitud del Usuario (`media_1796043221913_427e444a.jpg`):
+- *"Y a Gonza le sigue pasando en el iPhone que cuando está en una ficha de un turno no le deja cerrar la ficha, no sabemos porque pasa. Porque pasa esto?"*
+
+### Diagnóstico y Solución (D-196 / ERR-78):
+- Causas raíz en iOS WebKit: `position: sticky` dentro de `overflow-y: auto` + triple `backdrop-filter: blur()` + modal dentro de `.contentArea` (`overflow-y: auto`) + botón `×` dependiente solo de `onClick`.
+- Solución estructural en `src/app/admin/agenda/page.js` y `src/app/admin/agenda/agenda.module.css`:
+  - `createPortal(..., document.body)` para sacar el modal completamente de `.contentArea`.
+  - Arquitectura flex columna (`.modalContentFlexShell` con `.fixedModalHeader` fijo fuera del scroll + `.modalScrollBody` único scrolleable), eliminando 100% `position: sticky` y `backdrop-filter` en móvil.
+  - Despeje superior extra bajo la Dynamic Island / barra de estado.
+  - Cierre instantáneo `onTouchStart` + `onTouchEnd` + `onClick` (deduplicado 350ms + `activeElement.blur()`) en la `×` superior y en `✕ Cerrar Ficha`.

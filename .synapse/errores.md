@@ -802,3 +802,16 @@ Next.js 16.2.9 con Turbopack intenta descargar y procesar binarios tipográficos
 3. En `src/app/layout.js` (`export const dynamic = 'force-dynamic'`) y `next.config.mjs` (`headers()` con `Cache-Control: no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0` en `/` y `/admin/:path*`): eliminado definitivamente el `s-maxage=31536000`.
 4. En `src/app/page.js`: recarga automática de `/api/zonas?autogestion=true` ante `pageshow` (BFCache de iOS), `visibilitychange` y entrada al paso 2.
 **Estado:** ✅ FIXED
+
+
+## ERR-78: Imposibilidad de Cerrar la Ficha de Turno en iPhone tras Scrollear por `position: sticky` + Triple `backdrop-filter` + Modal Anidado en `.contentArea` (30/11/2026)
+**Síntoma:** Gonzalo/Luciano reportaron con video grabado del iPhone (`media_1796043221913_427e444a.jpg`): *"Y a Gonza le sigue pasando en el iPhone que cuando está en una ficha de un turno no le deja cerrar la ficha, no sabemos porque pasa. Porque pasa esto?"*. En la imagen se observa la ficha de Franco Rojas scrolleada levemente debajo de la cabecera sticky, con el botón `×` inoperante.
+**Root Cause:** Cuatro anomalías simultáneas del compositor WebKit de iOS:
+1. **Desacople de Hit-Testing en `position: sticky` dentro de `overflow-y: auto`**: `.stickyModalHeader` (`position: sticky !important; top: 0`) vivía dentro de `.modalContent` (`overflow-y: auto; -webkit-overflow-scrolling: touch`). En iOS WebKit, apenas se scrollea el contenedor, la capa visual sticky queda arriba pero su área de impacto táctil (hit-test box) queda desplazada/oculta o absorbida por el contenido que pasa por debajo, inutilizando el botón `×`.
+2. **Triple `backdrop-filter: blur(...)` anidado**: `.modalOverlay` (`blur(6px)`), `.glass-card` en `.modalContent` (`blur(16px)`) y `.stickyModalHeader` (`blur(12px)`) creaban 3 capas compositadas GPU anidadas que agravan el bug de hit-test en WebKit.
+3. **Modal montado dentro de `.contentArea` (`overflow-y: auto`)**: Al no usar `createPortal(..., document.body)`, `.modalOverlay` heredaba el árbol de scroll de `.contentArea` (`layout.module.css`), provocando bloqueos de eventos táctiles tras abrir un `<select>` nativo o teclado en iPhone.
+4. **Cierre dependiente solo de `onClick`**: Se habían perdido los handlers `onTouchStart`/`onTouchEnd` en el botón `×` y `✕ Cerrar Ficha`; en iOS Safari, si hay inercia de scroll o foco activo en un input/select, WebKit descarta el evento sintético `click`.
+**Solución:**
+1. En `src/app/admin/agenda/page.js`: renderizado del modal de detalle mediante `createPortal(..., document.body)`; reemplazo de `.stickyModalHeader` por estructura flex de 2 hermanos (`.fixedModalHeader` fijo fuera del scroll + `.modalScrollBody` único scrolleable); agregado de `triggerSafeCloseDetails` con `onTouchStart`/`onTouchEnd` (umbral `< 18px`, deduplicación 350ms, `document.activeElement?.blur()`) y `onClick` en la `×` superior y en `✕ Cerrar Ficha`.
+2. En `src/app/admin/agenda/agenda.module.css`: creadas `.modalContentFlexShell`, `.fixedModalHeader` y `.modalScrollBody`; desactivado `backdrop-filter` en móvil sobre overlay y tarjeta; aumentado el despeje superior bajo la Dynamic Island (`calc(max(0.7rem, env(safe-area-inset-top, 0px)) + 4px)`); `touch-action: pan-y` exclusivo en `.modalScrollBody`.
+**Estado:** ✅ FIXED

@@ -3616,3 +3616,12 @@ Gonzalo Siri reportó en WhatsApp (`media_1794880228474_3af04c0b.jpg`): *"Turnos
 - [x] Agregar filtro por Servicio en Estadísticas → Zonas Más Demandadas (por defecto Depilación Láser + resto de servicios + Todos).
 - [x] Incluir dentro de Depilación Láser las estadísticas de zonas `Otros` configuradas en `zonas_otros_lista` (solo las del listado oficial de Configuración → Servicios), ignorando texto libre no listado.
 - [ ] Compilar (`npm run build`), pushear a `main` y `staging`, y desplegar en Producción (`:3006`) y Staging (`:3008`).
+
+
+## 📅 Sesión: 30 de Noviembre de 2026 (D-196 / ERR-78 — Fix Definitivo de Cierre de Ficha de Turno en iPhone)
+
+### 🎯 Tareas en curso / Objetivos
+- [x] Auditar código JSX y CSS del modal de ficha de turno (`agenda/page.js`, `agenda.module.css`, `layout.module.css`, `scrollLock.js`) para detectar la causa exacta del bloqueo de cierre en iPhone.
+- [x] Refactorizar modal de detalle a `createPortal(..., document.body)` + flex-shell sin `position: sticky` (`.fixedModalHeader` fuera del scroll + `.modalScrollBody` independiente) y sin `backdrop-filter` en móvil.
+- [x] Reincorporar cierre instantáneo `onTouchStart` + `onTouchEnd` + `onClick` deduplicado con `activeElement.blur()` en la `×` superior y en `✕ Cerrar Ficha`.
+- [ ] Compilar (`npm run build`), pushear a `main` y `staging`, y desplegar Producción (`:3006`) y Staging (`:3008`).
