@@ -7,6 +7,7 @@ import { sendConfirmationEmail } from '@/lib/email.js';
 import { normalizeWhatsApp, sendWhatsAppMessage, sendNewClientWelcomeImages, parseTemplate } from '@/lib/whatsapp.js';
 import { syncActiveFutureTurnosPrices } from '@/lib/turnoPriceSync.js';
 import { getEligibleComisionGestiones } from '@/lib/comisionGestion.js';
+import { cleanOtrosTextoForSave } from '@/lib/zonasOtros.js';
 
 let lastTurnosSyncTimestamp = 0;
 
@@ -437,8 +438,9 @@ export async function POST(request) {
         });
       }
       const parsedZones = dbZones.map(z => ({ id: z.id, nombre: z.nombre, precio: z.precioBase, duracion: z.duracionMinutos }));
-      if (hasOtros && otrosTexto) {
-        parsedZones.push({ id: 'otros', nombre: `Otros: ${otrosTexto}`, precio: Number(otrosPrecio || 0), duracion: 0 });
+      const cleanedOtrosTexto = cleanOtrosTextoForSave(otrosTexto);
+      if (hasOtros && cleanedOtrosTexto) {
+        parsedZones.push({ id: 'otros', nombre: `Otros: ${cleanedOtrosTexto}`, precio: Number(otrosPrecio || 0), duracion: 0 });
       }
       zonasJson = JSON.stringify(parsedZones);
       

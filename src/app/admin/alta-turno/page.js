@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import styles from './alta-turno.module.css';
 import { calculateTurnDetails } from '@/lib/calculations.js';
 import { formatMilesInput, cleanMilesInput } from '@/lib/formatNumber.js';
-import { DEFAULT_ZONAS_OTROS, parseZonasOtrosLista } from '@/lib/zonasOtros.js';
+import { DEFAULT_ZONAS_OTROS, OTROS_COMENTARIO_SENTINEL, parseZonasOtrosLista, cleanOtrosTextoForSave } from '@/lib/zonasOtros.js';
 
 const DAYS_OF_WEEK = [
   { id: 1, label: 'Lunes', short: 'Lun' },
@@ -536,7 +536,7 @@ function AltaTurnoContent() {
         duracion: activeDuration.toString(),
         zones: selectedZoneIds.join(','),
         hasOtros: hasOtros ? 'true' : 'false',
-        otrosTexto: otrosTexto || '',
+        otrosTexto: cleanOtrosTextoForSave(otrosTexto),
         otrosPrecio: otrosPrecio.toString(),
         fechaOriginal: fechaOriginalParam || '',
         horaOriginal: horaOriginalParam || '',
@@ -562,7 +562,7 @@ function AltaTurnoContent() {
         duracion: activeDuration.toString(),
         zones: selectedZoneIds.join(','),
         hasOtros: hasOtros ? 'true' : 'false',
-        otrosTexto: otrosTexto || '',
+        otrosTexto: cleanOtrosTextoForSave(otrosTexto),
         otrosPrecio: otrosPrecio.toString(),
         descuentoTipo: descuentoTipoParam,
         descuentoValor: descuentoValorParam,
@@ -582,7 +582,7 @@ function AltaTurnoContent() {
       duracion: activeDuration.toString(),
       zones: selectedZoneIds.join(','),
       hasOtros: hasOtros ? 'true' : 'false',
-      otrosTexto: otrosTexto || '',
+      otrosTexto: cleanOtrosTextoForSave(otrosTexto),
       otrosPrecio: otrosPrecio.toString(),
       ...(selectedClient ? {
         clienteId: selectedClient.id,
@@ -846,67 +846,108 @@ function AltaTurnoContent() {
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginTop: '0.15rem' }}>
-                {(otrosList && otrosList.length > 0 ? otrosList : (otrosTexto ? otrosTexto.split(/,\s*/) : [''])).map((item, idx) => (
-                  <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
-                    <span style={{ fontSize: '0.84rem', fontWeight: 700, color: '#334155', minWidth: '95px', flexShrink: 0 }}>
-                      Zona Extra {idx + 1}
-                    </span>
-                    <select
-                      value={item}
-                      onChange={(e) => {
-                        const baseList = otrosList && otrosList.length > 0 ? [...otrosList] : (otrosTexto ? otrosTexto.split(/,\s*/) : ['']);
-                        baseList[idx] = e.target.value;
-                        const joined = baseList.map(s => s.trim()).filter(Boolean).join(', ');
-                        setOtrosList(baseList);
-                        setOtrosTexto(joined);
-                      }}
-                      className={styles.textInput}
-                      style={{ flex: 1, padding: '0.42rem 0.65rem', borderRadius: '8px', border: '1px solid #cbd5e1', backgroundColor: '#ffffff', color: '#1e293b', fontSize: '0.86rem', fontWeight: 600, cursor: 'pointer' }}
-                    >
-                      <option value="">Seleccionar subzona...</option>
-                      {Boolean(item && !zonasOtrosList.includes(item)) && (
-                        <option value={item}>{item}</option>
+                {(otrosList && otrosList.length > 0 ? otrosList : (otrosTexto ? otrosTexto.split(/,\s*/) : [''])).map((item, idx) => {
+                  const cleanItemName = String(item || '').replace(/\s*\(bonificado\)/i, '').trim();
+                  const isCommentMode = cleanItemName === OTROS_COMENTARIO_SENTINEL
+                    || cleanItemName.startsWith(`${OTROS_COMENTARIO_SENTINEL}:`)
+                    || Boolean(cleanItemName && !zonasOtrosList.includes(cleanItemName));
+                  const commentValue = cleanItemName === OTROS_COMENTARIO_SENTINEL
+                    ? ''
+                    : cleanItemName.startsWith(`${OTROS_COMENTARIO_SENTINEL}:`)
+                      ? cleanItemName.slice(OTROS_COMENTARIO_SENTINEL.length + 1)
+                      : (isCommentMode ? cleanItemName : '');
+                  return (
+                    <div key={idx} style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
+                        <span style={{ fontSize: '0.84rem', fontWeight: 700, color: '#334155', minWidth: '95px', flexShrink: 0 }}>
+                          Zona Extra {idx + 1}
+                        </span>
+                        <select
+                          value={isCommentMode ? OTROS_COMENTARIO_SENTINEL : cleanItemName}
+                          onChange={(e) => {
+                            const chosen = e.target.value;
+                            const baseList = otrosList && otrosList.length > 0 ? [...otrosList] : (otrosTexto ? otrosTexto.split(/,\s*/) : ['']);
+                            baseList[idx] = chosen;
+                            const joined = cleanOtrosTextoForSave(baseList.join(', '));
+                            setOtrosList(baseList);
+                            setOtrosTexto(joined);
+                          }}
+                          className={styles.textInput}
+                          style={{ flex: 1, padding: '0.42rem 0.65rem', borderRadius: '8px', border: '1px solid #cbd5e1', backgroundColor: '#ffffff', color: '#1e293b', fontSize: '0.86rem', fontWeight: 600, cursor: 'pointer' }}
+                        >
+                          <option value="">Seleccionar subzona...</option>
+                          <option value={OTROS_COMENTARIO_SENTINEL}>Comentarios</option>
+                          {zonasOtrosList.map((sz, sIdx) => (
+                            <option key={`${sz}-${sIdx}`} value={sz}>{sz}</option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const baseList = otrosList && otrosList.length > 0 ? [...otrosList] : (otrosTexto ? otrosTexto.split(/,\s*/) : ['']);
+                            baseList.splice(idx, 1);
+                            const joined = cleanOtrosTextoForSave(baseList.join(', '));
+                            if (baseList.length === 0) {
+                              setHasOtros(false);
+                              setOtrosList([]);
+                              setOtrosTexto('');
+                              setOtrosPrecio(0);
+                            } else {
+                              setOtrosList(baseList);
+                              setOtrosTexto(joined);
+                            }
+                          }}
+                          style={{
+                            width: '32px',
+                            height: '32px',
+                            borderRadius: '16px',
+                            border: '1px solid #fecaca',
+                            backgroundColor: '#fff5f5',
+                            color: '#dc2626',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            cursor: 'pointer',
+                            fontSize: '0.9rem',
+                            flexShrink: 0
+                          }}
+                          title="Eliminar esta zona extra"
+                        >
+                          🗑️
+                        </button>
+                      </div>
+                      {isCommentMode && (
+                        <input
+                          type="text"
+                          value={commentValue}
+                          onChange={(e) => {
+                            const typed = e.target.value.replace(/,/g, ' -');
+                            const baseList = otrosList && otrosList.length > 0 ? [...otrosList] : (otrosTexto ? otrosTexto.split(/,\s*/) : ['']);
+                            baseList[idx] = typed.trim()
+                              ? `${OTROS_COMENTARIO_SENTINEL}:${typed}`
+                              : OTROS_COMENTARIO_SENTINEL;
+                            const joined = cleanOtrosTextoForSave(baseList.join(', '));
+                            setOtrosList(baseList);
+                            setOtrosTexto(joined);
+                          }}
+                          placeholder="Escribí una aclaración (ej: Sin zona del ombligo, solo borde...)"
+                          className={styles.textInput}
+                          style={{
+                            width: '100%',
+                            padding: '0.45rem 0.65rem',
+                            borderRadius: '8px',
+                            border: '1.5px solid #d97706',
+                            backgroundColor: '#fffbeb',
+                            color: '#1e293b',
+                            fontSize: '0.88rem',
+                            fontWeight: 500,
+                            boxSizing: 'border-box'
+                          }}
+                        />
                       )}
-                      {zonasOtrosList.map((sz, sIdx) => (
-                        <option key={`${sz}-${sIdx}`} value={sz}>{sz}</option>
-                      ))}
-                    </select>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const baseList = otrosList && otrosList.length > 0 ? [...otrosList] : (otrosTexto ? otrosTexto.split(/,\s*/) : ['']);
-                        baseList.splice(idx, 1);
-                        const joined = baseList.map(s => s.trim()).filter(Boolean).join(', ');
-                        if (baseList.length === 0) {
-                          setHasOtros(false);
-                          setOtrosList([]);
-                          setOtrosTexto('');
-                          setOtrosPrecio(0);
-                        } else {
-                          setOtrosList(baseList);
-                          setOtrosTexto(joined);
-                        }
-                      }}
-                      style={{
-                        width: '32px',
-                        height: '32px',
-                        borderRadius: '16px',
-                        border: '1px solid #fecaca',
-                        backgroundColor: '#fff5f5',
-                        color: '#dc2626',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        cursor: 'pointer',
-                        fontSize: '0.9rem',
-                        flexShrink: 0
-                      }}
-                      title="Eliminar esta zona extra"
-                    >
-                      🗑️
-                    </button>
-                  </div>
-                ))}
+                    </div>
+                  );
+                })}
               </div>
 
               <button

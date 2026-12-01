@@ -8,7 +8,7 @@ import { calculateTurnDetails } from '@/lib/calculations.js';
 import PhoneInput from '@/components/PhoneInput.js';
 import { formatDisplayPhone, parsePhoneCountryAndNumber, buildFullPhone } from '@/lib/countryCodes.js';
 import { formatMilesInput, cleanMilesInput } from '@/lib/formatNumber.js';
-import { DEFAULT_ZONAS_OTROS, parseZonasOtrosLista } from '@/lib/zonasOtros.js';
+import { DEFAULT_ZONAS_OTROS, OTROS_COMENTARIO_SENTINEL, parseZonasOtrosLista, cleanOtrosTextoForSave, findCanonicalOtrosSubzona } from '@/lib/zonasOtros.js';
 import { safeUnlockBodyScroll, safeLockBodyScroll } from '@/lib/scrollLock.js';
 import { getEligibleComisionGestiones } from '@/lib/comisionGestion.js';
 
@@ -1398,20 +1398,20 @@ export default function AgendaPage() {
           let name = z?.nombre || (typeof z === 'string' ? z : null);
           if (name) {
             name = name.trim();
-            // Separar subzonas de "Otros: Zona1, Zona2" en filas individuales (D-191)
+            // Separar subzonas de "Otros: Zona1, Zona2" en filas individuales (D-191 / D-198)
+            // Solo contar subzonas del listado oficial de Otros (ignorar comentarios libres)
             if (/^Otros\s*:/i.test(name)) {
               const rawSubs = name.replace(/^Otros\s*:\s*/i, '').trim();
               const parts = rawSubs
                 .split(',')
                 .map(s => s.replace(/\s*\(Bonificado\)\s*/gi, '').trim())
                 .filter(Boolean);
-              if (parts.length > 0) {
-                parts.forEach(subName => {
-                  counts[subName] = (counts[subName] || 0) + 1;
-                });
-              } else {
-                counts['Otros'] = (counts['Otros'] || 0) + 1;
-              }
+              parts.forEach(subName => {
+                const canonical = findCanonicalOtrosSubzona(subName, zonasOtrosList);
+                if (canonical) {
+                  counts[canonical] = (counts[canonical] || 0) + 1;
+                }
+              });
             } else {
               counts[name] = (counts[name] || 0) + 1;
             }
@@ -2865,7 +2865,7 @@ export default function AgendaPage() {
           comisionPorcentaje: Number(editTurno.comisionPorcentaje || 0),
           comisionGestion: editTurno.comisionUsuarioId ? (editTurno.comisionGestion || null) : null,
           hasOtros: editTurno.hasOtros,
-          otrosTexto: (editTurno.otrosTexto || '').split(/,\s*/).map(s => s.trim()).filter(Boolean).join(', '),
+          otrosTexto: cleanOtrosTextoForSave(editTurno.otrosTexto),
           otrosPrecio: Number(editTurno.otrosPrecio || 0)
         })
       });
@@ -3341,7 +3341,7 @@ export default function AgendaPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...newTurno,
-          otrosTexto: (newTurno.otrosTexto || '').split(/,\s*/).map(s => s.trim()).filter(Boolean).join(', '),
+          otrosTexto: cleanOtrosTextoForSave(newTurno.otrosTexto),
           operadorId: newTurno.operadorId || null,
           whatsapp: fullPhone,
           valorTotal: Number(newTurno.valorTotal),
@@ -5315,95 +5315,134 @@ export default function AgendaPage() {
                           return (currentItems.length > 0 ? currentItems : ['']).map((item, idx) => {
                             const isBonificado = item.toLowerCase().includes('(bonificado)');
                             const cleanItemName = item.replace(/\s*\(bonificado\)/i, '').trim();
+                            const isCommentMode = cleanItemName === OTROS_COMENTARIO_SENTINEL
+                              || cleanItemName.startsWith(`${OTROS_COMENTARIO_SENTINEL}:`)
+                              || Boolean(cleanItemName && !zonasOtrosList.includes(cleanItemName));
+                            const commentValue = cleanItemName === OTROS_COMENTARIO_SENTINEL
+                              ? ''
+                              : cleanItemName.startsWith(`${OTROS_COMENTARIO_SENTINEL}:`)
+                                ? cleanItemName.slice(OTROS_COMENTARIO_SENTINEL.length + 1)
+                                : (isCommentMode ? cleanItemName : '');
                             return (
-                              <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
-                                <span style={{ fontSize: '0.84rem', fontWeight: 700, color: '#334155', minWidth: '90px', flexShrink: 0 }}>
-                                  Zona Extra {idx + 1}
-                                </span>
-                                <label style={{
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  gap: '0.3rem',
-                                  fontSize: '0.78rem',
-                                  fontWeight: 700,
-                                  color: isBonificado ? '#15803d' : '#64748b',
-                                  backgroundColor: isBonificado ? '#dcfce7' : '#f1f5f9',
-                                  border: `1.5px solid ${isBonificado ? '#86efac' : '#cbd5e1'}`,
-                                  padding: '0.28rem 0.5rem',
-                                  borderRadius: '6px',
-                                  cursor: 'pointer',
-                                  userSelect: 'none',
-                                  flexShrink: 0
-                                }}
-                                title="Si está marcado como Bonificado, no se cobra y se indica en el turno y mensajes"
-                                >
-                                  <input
-                                    type="checkbox"
-                                    checked={isBonificado}
-                                    onChange={(e) => {
-                                      const isChecked = e.target.checked;
-                                      const updatedItem = isChecked
-                                        ? (cleanItemName ? `${cleanItemName} (Bonificado)` : '')
-                                        : cleanItemName;
-                                      const list = [...currentItems];
-                                      list[idx] = updatedItem;
-                                      setEditTurno({ ...editTurno, otrosTexto: list.join(', ') });
-                                    }}
-                                    style={{ width: '15px', height: '15px', cursor: 'pointer', accentColor: '#16a34a' }}
-                                  />
-                                  <span>{isBonificado ? '🎁 Bonificado' : 'Bonificado'}</span>
-                                </label>
-                                <select
-                                  value={cleanItemName}
-                                  onChange={(e) => {
-                                    const chosen = e.target.value;
-                                    const list = (editTurno.otrosTexto !== '' && editTurno.otrosTexto !== undefined && editTurno.otrosTexto !== null)
-                                      ? editTurno.otrosTexto.split(/,\s*/)
-                                      : [''];
-                                    list[idx] = chosen ? (isBonificado ? `${chosen} (Bonificado)` : chosen) : '';
-                                    setEditTurno({ ...editTurno, otrosTexto: list.join(', ') });
-                                  }}
-                                  style={{ flex: '1 1 140px', minWidth: '120px', padding: '0.42rem 0.65rem', borderRadius: '8px', border: '1px solid #cbd5e1', backgroundColor: '#ffffff', color: '#1e293b', fontSize: '0.86rem', fontWeight: 600, cursor: 'pointer' }}
-                                >
-                                  <option value="">Seleccionar subzona...</option>
-                                  {Boolean(cleanItemName && !zonasOtrosList.includes(cleanItemName)) && (
-                                    <option value={cleanItemName}>{cleanItemName}</option>
-                                  )}
-                                  {zonasOtrosList.map((sz, sIdx) => (
-                                    <option key={`${sz}-${sIdx}`} value={sz}>{sz}</option>
-                                  ))}
-                                </select>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const list = (editTurno.otrosTexto !== '' && editTurno.otrosTexto !== undefined && editTurno.otrosTexto !== null)
-                                      ? editTurno.otrosTexto.split(/,\s*/)
-                                      : [''];
-                                    list.splice(idx, 1);
-                                    if (list.length === 0) {
-                                      setEditTurno(prev => ({ ...prev, hasOtros: false, otrosTexto: '', otrosPrecio: 0 }));
-                                    } else {
-                                      setEditTurno(prev => ({ ...prev, otrosTexto: list.join(', ') }));
-                                    }
-                                  }}
-                                  style={{
-                                    width: '32px',
-                                    height: '32px',
-                                    borderRadius: '16px',
-                                    border: '1px solid #fecaca',
-                                    backgroundColor: '#fff5f5',
-                                    color: '#dc2626',
-                                    display: 'flex',
+                              <div key={idx} style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                                  <span style={{ fontSize: '0.84rem', fontWeight: 700, color: '#334155', minWidth: '90px', flexShrink: 0 }}>
+                                    Zona Extra {idx + 1}
+                                  </span>
+                                  <label style={{
+                                    display: 'inline-flex',
                                     alignItems: 'center',
-                                    justifyContent: 'center',
+                                    gap: '0.3rem',
+                                    fontSize: '0.78rem',
+                                    fontWeight: 700,
+                                    color: isBonificado ? '#15803d' : '#64748b',
+                                    backgroundColor: isBonificado ? '#dcfce7' : '#f1f5f9',
+                                    border: `1.5px solid ${isBonificado ? '#86efac' : '#cbd5e1'}`,
+                                    padding: '0.28rem 0.5rem',
+                                    borderRadius: '6px',
                                     cursor: 'pointer',
-                                    fontSize: '0.9rem',
+                                    userSelect: 'none',
                                     flexShrink: 0
                                   }}
-                                  title="Eliminar esta zona extra"
-                                >
-                                  🗑️
-                                </button>
+                                  title="Si está marcado como Bonificado, no se cobra y se indica en el turno y mensajes"
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      checked={isBonificado}
+                                      onChange={(e) => {
+                                        const isChecked = e.target.checked;
+                                        const updatedItem = isChecked
+                                          ? (cleanItemName ? `${cleanItemName} (Bonificado)` : '')
+                                          : cleanItemName;
+                                        const list = [...currentItems];
+                                        list[idx] = updatedItem;
+                                        setEditTurno({ ...editTurno, otrosTexto: list.join(', ') });
+                                      }}
+                                      style={{ width: '15px', height: '15px', cursor: 'pointer', accentColor: '#16a34a' }}
+                                    />
+                                    <span>{isBonificado ? '🎁 Bonificado' : 'Bonificado'}</span>
+                                  </label>
+                                  <select
+                                    value={isCommentMode ? OTROS_COMENTARIO_SENTINEL : cleanItemName}
+                                    onChange={(e) => {
+                                      const chosen = e.target.value;
+                                      const list = (editTurno.otrosTexto !== '' && editTurno.otrosTexto !== undefined && editTurno.otrosTexto !== null)
+                                        ? editTurno.otrosTexto.split(/,\s*/)
+                                        : [''];
+                                      if (chosen === OTROS_COMENTARIO_SENTINEL) {
+                                        list[idx] = OTROS_COMENTARIO_SENTINEL;
+                                      } else {
+                                        list[idx] = chosen ? (isBonificado ? `${chosen} (Bonificado)` : chosen) : '';
+                                      }
+                                      setEditTurno({ ...editTurno, otrosTexto: list.join(', ') });
+                                    }}
+                                    style={{ flex: '1 1 140px', minWidth: '120px', padding: '0.42rem 0.65rem', borderRadius: '8px', border: '1px solid #cbd5e1', backgroundColor: '#ffffff', color: '#1e293b', fontSize: '0.86rem', fontWeight: 600, cursor: 'pointer' }}
+                                  >
+                                    <option value="">Seleccionar subzona...</option>
+                                    <option value={OTROS_COMENTARIO_SENTINEL}>Comentarios</option>
+                                    {zonasOtrosList.map((sz, sIdx) => (
+                                      <option key={`${sz}-${sIdx}`} value={sz}>{sz}</option>
+                                    ))}
+                                  </select>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const list = (editTurno.otrosTexto !== '' && editTurno.otrosTexto !== undefined && editTurno.otrosTexto !== null)
+                                        ? editTurno.otrosTexto.split(/,\s*/)
+                                        : [''];
+                                      list.splice(idx, 1);
+                                      if (list.length === 0) {
+                                        setEditTurno(prev => ({ ...prev, hasOtros: false, otrosTexto: '', otrosPrecio: 0 }));
+                                      } else {
+                                        setEditTurno(prev => ({ ...prev, otrosTexto: list.join(', ') }));
+                                      }
+                                    }}
+                                    style={{
+                                      width: '32px',
+                                      height: '32px',
+                                      borderRadius: '16px',
+                                      border: '1px solid #fecaca',
+                                      backgroundColor: '#fff5f5',
+                                      color: '#dc2626',
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'center',
+                                      cursor: 'pointer',
+                                      fontSize: '0.9rem',
+                                      flexShrink: 0
+                                    }}
+                                    title="Eliminar esta zona extra"
+                                  >
+                                    🗑️
+                                  </button>
+                                </div>
+                                {isCommentMode && (
+                                  <input
+                                    type="text"
+                                    value={commentValue}
+                                    onChange={(e) => {
+                                      const typed = e.target.value.replace(/,/g, ' -');
+                                      const baseVal = typed.trim()
+                                        ? `${OTROS_COMENTARIO_SENTINEL}:${typed}`
+                                        : OTROS_COMENTARIO_SENTINEL;
+                                      const list = [...currentItems];
+                                      list[idx] = isBonificado && typed.trim() ? `${baseVal} (Bonificado)` : baseVal;
+                                      setEditTurno({ ...editTurno, otrosTexto: list.join(', ') });
+                                    }}
+                                    placeholder="Escribí una aclaración (ej: Sin zona del ombligo, solo borde...)"
+                                    style={{
+                                      width: '100%',
+                                      padding: '0.45rem 0.65rem',
+                                      borderRadius: '8px',
+                                      border: '1.5px solid #d97706',
+                                      backgroundColor: '#fffbeb',
+                                      color: '#1e293b',
+                                      fontSize: '0.88rem',
+                                      fontWeight: 500,
+                                      boxSizing: 'border-box'
+                                    }}
+                                  />
+                                )}
                               </div>
                             );
                           });
@@ -8236,95 +8275,134 @@ export default function AgendaPage() {
                         return (currentItems.length > 0 ? currentItems : ['']).map((item, idx) => {
                           const isBonificado = item.toLowerCase().includes('(bonificado)');
                           const cleanItemName = item.replace(/\s*\(bonificado\)/i, '').trim();
+                          const isCommentMode = cleanItemName === OTROS_COMENTARIO_SENTINEL
+                            || cleanItemName.startsWith(`${OTROS_COMENTARIO_SENTINEL}:`)
+                            || Boolean(cleanItemName && !zonasOtrosList.includes(cleanItemName));
+                          const commentValue = cleanItemName === OTROS_COMENTARIO_SENTINEL
+                            ? ''
+                            : cleanItemName.startsWith(`${OTROS_COMENTARIO_SENTINEL}:`)
+                              ? cleanItemName.slice(OTROS_COMENTARIO_SENTINEL.length + 1)
+                              : (isCommentMode ? cleanItemName : '');
                           return (
-                            <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
-                              <span style={{ fontSize: '0.84rem', fontWeight: 700, color: '#334155', minWidth: '90px', flexShrink: 0 }}>
-                                Zona Extra {idx + 1}
-                              </span>
-                              <label style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '0.3rem',
-                                fontSize: '0.78rem',
-                                fontWeight: 700,
-                                color: isBonificado ? '#15803d' : '#64748b',
-                                backgroundColor: isBonificado ? '#dcfce7' : '#f1f5f9',
-                                border: `1.5px solid ${isBonificado ? '#86efac' : '#cbd5e1'}`,
-                                padding: '0.28rem 0.5rem',
-                                borderRadius: '6px',
-                                cursor: 'pointer',
-                                userSelect: 'none',
-                                flexShrink: 0
-                              }}
-                              title="Si está marcado como Bonificado, no se cobra y se indica en el turno y mensajes"
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={isBonificado}
-                                  onChange={(e) => {
-                                    const isChecked = e.target.checked;
-                                    const updatedItem = isChecked
-                                      ? (cleanItemName ? `${cleanItemName} (Bonificado)` : '')
-                                      : cleanItemName;
-                                    const list = [...currentItems];
-                                    list[idx] = updatedItem;
-                                    setNewTurno({ ...newTurno, otrosTexto: list.join(', ') });
-                                  }}
-                                  style={{ width: '15px', height: '15px', cursor: 'pointer', accentColor: '#16a34a' }}
-                                />
-                                <span>{isBonificado ? '🎁 Bonificado' : 'Bonificado'}</span>
-                              </label>
-                              <select
-                                value={cleanItemName}
-                                onChange={(e) => {
-                                  const chosen = e.target.value;
-                                  const list = (newTurno.otrosTexto !== '' && newTurno.otrosTexto !== undefined && newTurno.otrosTexto !== null)
-                                    ? newTurno.otrosTexto.split(/,\s*/)
-                                    : [''];
-                                  list[idx] = chosen ? (isBonificado ? `${chosen} (Bonificado)` : chosen) : '';
-                                  setNewTurno({ ...newTurno, otrosTexto: list.join(', ') });
-                                }}
-                                style={{ flex: '1 1 140px', minWidth: '120px', padding: '0.42rem 0.65rem', borderRadius: '8px', border: '1px solid #cbd5e1', backgroundColor: '#ffffff', color: '#1e293b', fontSize: '0.86rem', fontWeight: 600, cursor: 'pointer' }}
-                              >
-                                <option value="">Seleccionar subzona...</option>
-                                {Boolean(cleanItemName && !zonasOtrosList.includes(cleanItemName)) && (
-                                  <option value={cleanItemName}>{cleanItemName}</option>
-                                )}
-                                {zonasOtrosList.map((sz, sIdx) => (
-                                  <option key={`${sz}-${sIdx}`} value={sz}>{sz}</option>
-                                ))}
-                              </select>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const list = (newTurno.otrosTexto !== '' && newTurno.otrosTexto !== undefined && newTurno.otrosTexto !== null)
-                                    ? newTurno.otrosTexto.split(/,\s*/)
-                                    : [''];
-                                  list.splice(idx, 1);
-                                  if (list.length === 0) {
-                                    setNewTurno(prev => ({ ...prev, hasOtros: false, otrosTexto: '', otrosPrecio: 0 }));
-                                  } else {
-                                    setNewTurno(prev => ({ ...prev, otrosTexto: list.join(', ') }));
-                                  }
-                                }}
-                                style={{
-                                  width: '32px',
-                                  height: '32px',
-                                  borderRadius: '16px',
-                                  border: '1px solid #fecaca',
-                                  backgroundColor: '#fff5f5',
-                                  color: '#dc2626',
-                                  display: 'flex',
+                            <div key={idx} style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                                <span style={{ fontSize: '0.84rem', fontWeight: 700, color: '#334155', minWidth: '90px', flexShrink: 0 }}>
+                                  Zona Extra {idx + 1}
+                                </span>
+                                <label style={{
+                                  display: 'inline-flex',
                                   alignItems: 'center',
-                                  justifyContent: 'center',
+                                  gap: '0.3rem',
+                                  fontSize: '0.78rem',
+                                  fontWeight: 700,
+                                  color: isBonificado ? '#15803d' : '#64748b',
+                                  backgroundColor: isBonificado ? '#dcfce7' : '#f1f5f9',
+                                  border: `1.5px solid ${isBonificado ? '#86efac' : '#cbd5e1'}`,
+                                  padding: '0.28rem 0.5rem',
+                                  borderRadius: '6px',
                                   cursor: 'pointer',
-                                  fontSize: '0.9rem',
+                                  userSelect: 'none',
                                   flexShrink: 0
                                 }}
-                                title="Eliminar esta zona extra"
-                              >
-                                🗑️
-                              </button>
+                                title="Si está marcado como Bonificado, no se cobra y se indica en el turno y mensajes"
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={isBonificado}
+                                    onChange={(e) => {
+                                      const isChecked = e.target.checked;
+                                      const updatedItem = isChecked
+                                        ? (cleanItemName ? `${cleanItemName} (Bonificado)` : '')
+                                        : cleanItemName;
+                                      const list = [...currentItems];
+                                      list[idx] = updatedItem;
+                                      setNewTurno({ ...newTurno, otrosTexto: list.join(', ') });
+                                    }}
+                                    style={{ width: '15px', height: '15px', cursor: 'pointer', accentColor: '#16a34a' }}
+                                  />
+                                  <span>{isBonificado ? '🎁 Bonificado' : 'Bonificado'}</span>
+                                </label>
+                                <select
+                                  value={isCommentMode ? OTROS_COMENTARIO_SENTINEL : cleanItemName}
+                                  onChange={(e) => {
+                                    const chosen = e.target.value;
+                                    const list = (newTurno.otrosTexto !== '' && newTurno.otrosTexto !== undefined && newTurno.otrosTexto !== null)
+                                      ? newTurno.otrosTexto.split(/,\s*/)
+                                      : [''];
+                                    if (chosen === OTROS_COMENTARIO_SENTINEL) {
+                                      list[idx] = OTROS_COMENTARIO_SENTINEL;
+                                    } else {
+                                      list[idx] = chosen ? (isBonificado ? `${chosen} (Bonificado)` : chosen) : '';
+                                    }
+                                    setNewTurno({ ...newTurno, otrosTexto: list.join(', ') });
+                                  }}
+                                  style={{ flex: '1 1 140px', minWidth: '120px', padding: '0.42rem 0.65rem', borderRadius: '8px', border: '1px solid #cbd5e1', backgroundColor: '#ffffff', color: '#1e293b', fontSize: '0.86rem', fontWeight: 600, cursor: 'pointer' }}
+                                >
+                                  <option value="">Seleccionar subzona...</option>
+                                  <option value={OTROS_COMENTARIO_SENTINEL}>Comentarios</option>
+                                  {zonasOtrosList.map((sz, sIdx) => (
+                                    <option key={`${sz}-${sIdx}`} value={sz}>{sz}</option>
+                                  ))}
+                                </select>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const list = (newTurno.otrosTexto !== '' && newTurno.otrosTexto !== undefined && newTurno.otrosTexto !== null)
+                                      ? newTurno.otrosTexto.split(/,\s*/)
+                                      : [''];
+                                    list.splice(idx, 1);
+                                    if (list.length === 0) {
+                                      setNewTurno(prev => ({ ...prev, hasOtros: false, otrosTexto: '', otrosPrecio: 0 }));
+                                    } else {
+                                      setNewTurno(prev => ({ ...prev, otrosTexto: list.join(', ') }));
+                                    }
+                                  }}
+                                  style={{
+                                    width: '32px',
+                                    height: '32px',
+                                    borderRadius: '16px',
+                                    border: '1px solid #fecaca',
+                                    backgroundColor: '#fff5f5',
+                                    color: '#dc2626',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    cursor: 'pointer',
+                                    fontSize: '0.9rem',
+                                    flexShrink: 0
+                                  }}
+                                  title="Eliminar esta zona extra"
+                                >
+                                  🗑️
+                                </button>
+                              </div>
+                              {isCommentMode && (
+                                <input
+                                  type="text"
+                                  value={commentValue}
+                                  onChange={(e) => {
+                                    const typed = e.target.value.replace(/,/g, ' -');
+                                    const baseVal = typed.trim()
+                                      ? `${OTROS_COMENTARIO_SENTINEL}:${typed}`
+                                      : OTROS_COMENTARIO_SENTINEL;
+                                    const list = [...currentItems];
+                                    list[idx] = isBonificado && typed.trim() ? `${baseVal} (Bonificado)` : baseVal;
+                                    setNewTurno({ ...newTurno, otrosTexto: list.join(', ') });
+                                  }}
+                                  placeholder="Escribí una aclaración (ej: Sin zona del ombligo, solo borde...)"
+                                  style={{
+                                    width: '100%',
+                                    padding: '0.45rem 0.65rem',
+                                    borderRadius: '8px',
+                                    border: '1.5px solid #d97706',
+                                    backgroundColor: '#fffbeb',
+                                    color: '#1e293b',
+                                    fontSize: '0.88rem',
+                                    fontWeight: 500,
+                                    boxSizing: 'border-box'
+                                  }}
+                                />
+                              )}
                             </div>
                           );
                         });

@@ -3634,3 +3634,13 @@ Gonzalo Siri reportó en WhatsApp (`media_1794880228474_3af04c0b.jpg`): *"Turnos
 - [x] Actualizar `GET /api/admin/turnos/ultimo-cliente`, `GET/POST /api/admin/turnos` y `GET/PUT /api/admin/turnos/[id]` para exponer metadatos de historial/canal y validar `comisionGestion` en servidor.
 - [x] Actualizar `src/app/admin/agenda/page.js` (Nuevo Turno, Editar Turno y Detalle Turno) para mostrar solo las opciones elegibles de Gestión y ocultar el selector completo si no cumple ninguna condición.
 - [ ] Compilar (`npm run build`), pushear a `main` y `staging`, y desplegar Producción (`:3006`) y Staging (`:3008`).
+
+
+## 📅 Sesión: 1 de Diciembre de 2026 (D-198 — Opción "Comentarios" en Zonas Extra Otros sin Afectar Estadísticas)
+
+### 🎯 Tareas en curso / Objetivos
+- [x] Agregar constantes y helpers `OTROS_COMENTARIO_SENTINEL`, `cleanOtrosTextoForSave` y `findCanonicalOtrosSubzona` en `src/lib/zonasOtros.js`.
+- [x] Incorporar la opción `Comentarios` al inicio del desplegable de **Zonas Extra (Otros)** (debajo de `Seleccionar subzona...`) con input de texto libre en Nuevo Turno, Editar Turno (`agenda/page.js`) y Alta de Turno (`alta-turno/page.js`).
+- [x] Aplicar limpieza defensiva en `POST /api/admin/turnos` y `PUT /api/admin/turnos/[id]`.
+- [x] Asegurar que `Zonas realizadas` (`getZonasRealizadasSummary`) y Estadísticas ignoren texto libre fuera del listado oficial de Otros (`zonas_otros_lista`).
+- [ ] Compilar (`npm run build`), pushear a `main` y `staging`, y desplegar Producción (`:3006`) y Staging (`:3008`).

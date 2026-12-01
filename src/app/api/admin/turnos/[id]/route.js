@@ -6,6 +6,7 @@ import { sendWhatsAppMessage, parseTemplate, parseWppTemplate, formatCurrencyArs
 import { sendNoShowEmail, sendCancellationEmail, sendRescheduleEmail } from '@/lib/email.js';
 import { canSendNotification } from '@/lib/notifications.js';
 import { getEligibleComisionGestiones } from '@/lib/comisionGestion.js';
+import { cleanOtrosTextoForSave } from '@/lib/zonasOtros.js';
 
 // Helper to format date
 function formatDate(date) {
@@ -633,10 +634,11 @@ export async function PUT(request, { params }) {
         precio: z.precioBase,
         duracion: z.duracionMinutos
       }));
-      if (hasOtros && otrosTexto) {
+      const cleanedOtrosTexto = cleanOtrosTextoForSave(otrosTexto);
+      if (hasOtros && cleanedOtrosTexto) {
         parsedZones.push({
           id: 'otros',
-          nombre: `Otros: ${otrosTexto}`,
+          nombre: `Otros: ${cleanedOtrosTexto}`,
           precio: Number(otrosPrecio || 0),
           duracion: 0
         });

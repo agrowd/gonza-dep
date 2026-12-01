@@ -2602,3 +2602,17 @@
 - Creado `src/lib/comisionGestion.js` (`isRedesCanal`, `isPrevTurnoRecuperable`, `getEligibleComisionGestiones`).
 - Validación y enriquecimiento en `src/app/api/admin/turnos/ultimo-cliente/route.js`, `src/app/api/admin/turnos/route.js` y `src/app/api/admin/turnos/[id]/route.js`.
 - Renderizado condicional estricto del selector `🏷️ Gestión` en Nuevo Turno, Editar Turno y Detalle Turno dentro de `src/app/admin/agenda/page.js`.
+
+
+---
+
+## Sesión: 1 de Diciembre de 2026 (D-198 — Opción "Comentarios" en Zonas Extra Otros)
+
+### Solicitud del Usuario (`media_1796132626423_dbcc895a.jpg`):
+- Agregar la opción **`Comentarios`** arriba de todo en el desplegable de **Zonas Extra (Otros)** (justo debajo de `Seleccionar subzona...`) para habilitar escritura libre en casos puntuales (ej. aclarar qué zona no se hace) sin afectar Estadísticas ni métricas.
+
+### Implementación (D-198):
+- `src/lib/zonasOtros.js`: agregados `OTROS_COMENTARIO_SENTINEL`, `normalizeOtrosSubzonaKey`, `findCanonicalOtrosSubzona` y `cleanOtrosTextoForSave`.
+- `src/app/admin/agenda/page.js` (Nuevo Turno y Editar Turno) y `src/app/admin/alta-turno/page.js`: opción `Comentarios` en el desplegable de subzona que despliega un campo de texto libre y se reabre en modo edición para comentarios ya guardados.
+- `src/app/api/admin/turnos/route.js` y `src/app/api/admin/turnos/[id]/route.js`: limpieza defensiva con `cleanOtrosTextoForSave`.
+- Estadísticas (`estadisticas/route.js`) y `Zonas realizadas` (`agenda/page.js`): filtran estrictamente contra el listado oficial de Otros (`zonas_otros_lista`), garantizando que los comentarios libres nunca ensucien estadísticas ni conteos.
