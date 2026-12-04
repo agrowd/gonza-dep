@@ -135,19 +135,32 @@ export async function PUT(request, { params }) {
     if (frecuencia !== undefined) updateData.frecuencia = Number(frecuencia);
     if (observaciones !== undefined) updateData.observaciones = observaciones;
     if (notasGonzalo !== undefined) {
-      updateData.notasGonzalo = notasGonzalo;
-      // Also update upcoming turnos (today in Argentina UTC-3 or future) for this client so active appointments reflect the change
-      const now = new Date();
-      const argDate = new Date(now.getTime() - (3 * 3600000));
-      const todayArgStr = argDate.toISOString().split('T')[0];
-      const todayArg = new Date(todayArgStr + 'T00:00:00.000Z');
-      await prisma.turno.updateMany({
-        where: {
-          clienteId: id,
-          fecha: { gte: todayArg }
-        },
-        data: { notasGonzalo }
+      const currentCliForNotas = await prisma.cliente.findUnique({
+        where: { id },
+        select: { notasGonzalo: true }
       });
+      const nextNotasTrim = typeof notasGonzalo === 'string' ? notasGonzalo.trim() : (notasGonzalo ?? '');
+      const prevNotasTrim = typeof currentCliForNotas?.notasGonzalo === 'string'
+        ? currentCliForNotas.notasGonzalo.trim()
+        : (currentCliForNotas?.notasGonzalo ?? '');
+
+      if (nextNotasTrim !== prevNotasTrim) {
+        updateData.notasGonzalo = nextNotasTrim;
+        // Also update upcoming active turnos (today in Argentina UTC-3 or future) for this client so active appointments reflect the change (D-199)
+        const now = new Date();
+        const argDate = new Date(now.getTime() - (3 * 3600000));
+        const todayArgStr = argDate.toISOString().split('T')[0];
+        const todayArg = new Date(todayArgStr + 'T00:00:00.000Z');
+        await prisma.turno.updateMany({
+          where: {
+            clienteId: id,
+            fecha: { gte: todayArg },
+            estado: { notIn: ['CANCELADO', 'NO_ASISTIO'] }
+          },
+          data: { notasGonzalo: nextNotasTrim }
+        });
+        console.log(`[Cliente PUT notasGonzalo] client=${id} updated client + upcoming turnos >= ${todayArgStr}`);
+      }
     }
     if (!isOperator) {
       if (fechaPrimerTurno !== undefined) updateData.fechaPrimerTurno = fechaPrimerTurno ? new Date(fechaPrimerTurno) : null;

@@ -2616,3 +2616,21 @@
 - `src/app/admin/agenda/page.js` (Nuevo Turno y Editar Turno) y `src/app/admin/alta-turno/page.js`: opción `Comentarios` en el desplegable de subzona que despliega un campo de texto libre y se reabre en modo edición para comentarios ya guardados.
 - `src/app/api/admin/turnos/route.js` y `src/app/api/admin/turnos/[id]/route.js`: limpieza defensiva con `cleanOtrosTextoForSave`.
 - Estadísticas (`estadisticas/route.js`) y `Zonas realizadas` (`agenda/page.js`): filtran estrictamente contra el listado oficial de Otros (`zonas_otros_lista`), garantizando que los comentarios libres nunca ensucien estadísticas ni conteos.
+
+
+---
+
+## Sesión: 3 de Diciembre de 2026 (D-199 / ERR-79 — Eliminación de Auto-Guardados, Aviso de Cambios sin Guardar y Blindaje de Observaciones del Operador)
+
+### Solicitud del Usuario (`media_1796337142026_5f63eed6.png`, `media_1796337201565_ac69e2df.jpg`):
+- Que no se guarden cambios automáticamente sin presionar el botón Guardar y que al salir de la ficha sin guardar aparezca el aviso *"Tenés cambios sin guardar"*.
+- Resolver por qué varias potencias nuevas (`L... F... E...`) cargadas por Gonzalo desde inicios de noviembre no quedaban guardadas o aparecían con valores viejos en turnos de hoy.
+
+### Diagnóstico Forense (Código + PostgreSQL Producción + 31 Backups Nocturnos):
+- Las potencias **sí se habían guardado**, pero eran sobrescritas retroactivamente al abrir turnos viejos (octubre/noviembre) y pulsar `📁 Ficha Cliente` (condición rota `tempClientSesionesPrevias !== undefined` siempre `true`) o al guardar otros campos (Frecuencia, Cumpleaños, Observaciones Generales, Editar Turno o Ficha Cliente), sumado a auto-guardados silenciosos en `onBlur` / cierre y a `draft_notas_` en `localStorage` resucitando notas viejas.
+- En los backups nocturnos (`/srv/gonzalo-dep/backups/agenda_db_202611*.sql.gz` a `20261203`) se detectaron **18+ clientes** cuyas potencias de la máquina nueva estaban guardadas y fueron revertidas al abrir turnos anteriores (se informa el listado recuperable al usuario para que confirme si desea restaurarlas).
+
+### Implementación (D-199 / ERR-79):
+- `src/app/api/admin/turnos/[id]/route.js` y `src/app/api/admin/clientes/[id]/route.js`: solo persisten y propagan `notasGonzalo` cuando el valor realmente cambió respecto a BD.
+- `src/app/admin/agenda/page.js`: eliminados todos los auto-guardados silenciosos (`onBlur`, Cumpleaños, cierre, Ficha Cliente, Siguiente Turno, Reprogramar y cambios de estado); creado `handleSaveNotasOperador` dedicado y atómico; botones Guardar explícitos por sección con estado `⏳ Guardando...`; recarga fresca `openTurnoDetails`; `initializedTurnoIdRef` sin pisado; `draft_notas_` v2 `{ value, baseValue }`; modal portaleado iOS-safe `⚠️ Tenés cambios sin guardar` (`💾 Guardar y continuar`, `🗑️ Descartar cambios y salir`, `Volver a la ficha`).
+- `src/app/admin/clientes/page.js`: `handleSaveNotes` solo envía `notasGonzalo` si cambió, y `handleCloseProfile` muestra modal `⚠️ Tenés cambios sin guardar`.

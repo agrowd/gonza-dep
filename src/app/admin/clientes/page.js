@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, Suspense } from 'react';
+import { useState, useEffect, useRef, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import styles from './clientes.module.css';
 import agendaStyles from '../agenda/agenda.module.css';
@@ -144,6 +144,8 @@ function ClientesPageContent() {
   const [notifFilterCanal, setNotifFilterCanal] = useState('ALL');
   const [expandedNotifIds, setExpandedNotifIds] = useState(new Set());
   const [viewNoticeModal, setViewNoticeModal] = useState(null);
+  const initialEditNotesRef = useRef(null);
+  const [showProfileUnsavedModal, setShowProfileUnsavedModal] = useState(false);
 
   const toggleExpandNotif = (id) => {
     setExpandedNotifIds(prev => {
@@ -782,7 +784,7 @@ function ClientesPageContent() {
           }
 
           setSelectedClient(data);
-          setEditNotes({
+          const loadedNotes = {
             nombre,
             apellido,
             nombreCompleto: fullName,
@@ -810,7 +812,9 @@ function ClientesPageContent() {
             notifCancelacion: data.notifCancelacion !== false,
             notifReprogramacion: data.notifReprogramacion !== false,
             notifMantenimiento: data.notifMantenimiento !== false
-          });
+          };
+          setEditNotes(loadedNotes);
+          initialEditNotesRef.current = JSON.stringify(loadedNotes);
           setActiveTab('history');
           setIsProfileOpen(true);
         }
@@ -850,8 +854,17 @@ function ClientesPageContent() {
       .catch(() => {});
   }, [initialClientId, router]);
 
-  // Handle modal close
-  const handleCloseProfile = () => {
+  const hasUnsavedProfileChanges = () => {
+    if (!selectedClient || !initialEditNotesRef.current) return false;
+    try {
+      return JSON.stringify(editNotes) !== initialEditNotesRef.current;
+    } catch {
+      return false;
+    }
+  };
+
+  const executeCloseProfile = () => {
+    setShowProfileUnsavedModal(false);
     safeUnlockBodyScroll();
     setIsProfileOpen(false);
     if (fromPage === 'agenda' || currentUserRole === 'OPERADOR') {
@@ -865,6 +878,15 @@ function ClientesPageContent() {
     } else {
       router.push('/admin/clientes');
     }
+  };
+
+  // Handle modal close (guard against unsaved profile changes - D-199)
+  const handleCloseProfile = () => {
+    if (hasUnsavedProfileChanges()) {
+      setShowProfileUnsavedModal(true);
+      return;
+    }
+    executeCloseProfile();
   };
 
   // Safe WebKit BFCache and unmount cleanup to prevent iOS freeze
@@ -1149,7 +1171,8 @@ function ClientesPageContent() {
 
   // Save admin profile notes/frequency settings
   const handleSaveNotes = async (e) => {
-    e.preventDefault();
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    if (!selectedClient) return false;
     setIsSavingNotes(true);
     try {
       const fullPhone = buildFullPhone(editNotes.whatsappCountry, editNotes.whatsappCustomCode, editNotes.whatsapp);
@@ -1163,6 +1186,12 @@ function ClientesPageContent() {
         fechaNacimiento: editNotes.fechaNacimiento || null,
         sesionesPrevias: Number(editNotes.sesionesPrevias) || 0
       };
+      // Guard D-199: NO enviar notasGonzalo si no fue modificado en esta sesión (evita pisar potencias nuevas guardadas desde otro dispositivo)
+      const currentNotasTrim = (editNotes.notasGonzalo || '').trim();
+      const loadedNotasTrim = (selectedClient.notasGonzalo || '').trim();
+      if (currentNotasTrim === loadedNotasTrim) {
+        delete payload.notasGonzalo;
+      }
       const res = await fetch(`/api/admin/clientes/${selectedClient.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -1198,33 +1227,39 @@ function ClientesPageContent() {
           notifReprogramacion: data.notifReprogramacion,
           notifMantenimiento: data.notifMantenimiento
         });
-        setEditNotes(prev => ({
-          ...prev,
+        const nextEditNotes = {
+          ...editNotes,
           whatsapp: parsedSaved.number,
           whatsappCountry: parsedSaved.countryCode,
           whatsappCustomCode: parsedSaved.customCode,
-          canalAdquisicion: data.canalAdquisicion || prev.canalAdquisicion,
+          canalAdquisicion: data.canalAdquisicion || editNotes.canalAdquisicion,
+          notasGonzalo: data.notasGonzalo !== undefined ? (data.notasGonzalo || '') : editNotes.notasGonzalo,
           enviarNotificaciones: data.enviarNotificaciones,
           bloqueado: data.bloqueado,
           recibioResena: data.recibioResena,
           permitirReprogramacionCorta: data.permitirReprogramacionCorta,
-          excepcionSena: data.excepcionSena !== undefined ? Boolean(data.excepcionSena) : prev.excepcionSena,
-          excepcionSenaFecha: data.excepcionSenaFecha !== undefined ? data.excepcionSenaFecha : prev.excepcionSenaFecha,
+          excepcionSena: data.excepcionSena !== undefined ? Boolean(data.excepcionSena) : editNotes.excepcionSena,
+          excepcionSenaFecha: data.excepcionSenaFecha !== undefined ? data.excepcionSenaFecha : editNotes.excepcionSenaFecha,
           notifWhatsapp: data.notifWhatsapp,
           notifEmail: data.notifEmail,
           notifAltaTurno: data.notifAltaTurno,
           notifCancelacion: data.notifCancelacion,
           notifReprogramacion: data.notifReprogramacion,
           notifMantenimiento: data.notifMantenimiento
-        }));
+        };
+        setEditNotes(nextEditNotes);
+        initialEditNotesRef.current = JSON.stringify(nextEditNotes);
         showToast('Ficha del cliente actualizada correctamente.');
         fetchClients(); // refresh list
+        return true;
       } else {
         showToast(res.status === 401 ? '⚠️ Sesión expirada. Por favor iniciá sesión.' : (data.error || 'Error al actualizar la ficha.'), 'error');
+        return false;
       }
     } catch (err) {
       console.error('Error saving notes:', err);
       showToast('Error al actualizar la ficha del cliente.', 'error');
+      return false;
     } finally {
       setIsSavingNotes(false);
     }
@@ -2748,6 +2783,58 @@ function ClientesPageContent() {
                 </div>
               </form>
             )}
+            </div>
+          </div>
+        </div>
+      )}
+      {showProfileUnsavedModal && (
+        <div
+          className={agendaStyles.modalOverlay}
+          style={{ zIndex: 10050 }}
+          onClick={() => setShowProfileUnsavedModal(false)}
+        >
+          <div
+            className={`glass-card premium-border ${agendaStyles.modalContent}`}
+            style={{ maxWidth: '420px', width: '92%', padding: '1.25rem', boxSizing: 'border-box' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 style={{ margin: '0 0 0.5rem 0', fontSize: '1.1rem', color: '#d97706', display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+              ⚠️ Tenés cambios sin guardar
+            </h3>
+            <p style={{ margin: '0 0 1rem 0', fontSize: '0.88rem', color: 'var(--text-secondary)', lineHeight: 1.45 }}>
+              Modificaste datos de la ficha del cliente pero todavía no presionaste <strong>Guardar Ficha</strong>. ¿Qué querés hacer?
+            </p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+              <button
+                type="button"
+                disabled={isSavingNotes}
+                onClick={async () => {
+                  const ok = await handleSaveNotes();
+                  if (ok) executeCloseProfile();
+                }}
+                className="btn"
+                style={{ width: '100%', padding: '0.7rem 1rem', borderRadius: '8px', backgroundColor: '#16a34a', color: '#fff', fontWeight: 700, border: 'none', cursor: 'pointer', touchAction: 'manipulation' }}
+              >
+                {isSavingNotes ? '⏳ Guardando...' : '💾 Guardar y Salir'}
+              </button>
+              <button
+                type="button"
+                disabled={isSavingNotes}
+                onClick={executeCloseProfile}
+                className="btn"
+                style={{ width: '100%', padding: '0.68rem 1rem', borderRadius: '8px', backgroundColor: '#dc2626', color: '#fff', fontWeight: 700, border: 'none', cursor: 'pointer', touchAction: 'manipulation' }}
+              >
+                🗑️ Salir sin Guardar
+              </button>
+              <button
+                type="button"
+                disabled={isSavingNotes}
+                onClick={() => setShowProfileUnsavedModal(false)}
+                className="btn"
+                style={{ width: '100%', padding: '0.65rem 1rem', borderRadius: '8px', backgroundColor: 'transparent', color: 'var(--text-primary)', border: '1px solid var(--border-color)', fontWeight: 600, cursor: 'pointer', touchAction: 'manipulation' }}
+              >
+                Volver a la Ficha
+              </button>
             </div>
           </div>
         </div>

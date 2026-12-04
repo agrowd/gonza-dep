@@ -414,44 +414,50 @@ export async function PUT(request, { params }) {
 
     // Handle Observaciones del Operador (notasGonzalo):
     // Gonzalo's Rule: Changing operator notes on a turno updates THAT turno and all SUBSEQUENT turnos.
-    // It must NEVER change PREVIOUS turnos!
+    // It must NEVER change PREVIOUS turnos, and MUST NOT cascade if the value did not genuinely change (D-199)!
     if (body.notasGonzalo !== undefined) {
-      const newNotas = typeof body.notasGonzalo === 'string' ? body.notasGonzalo.trim() : body.notasGonzalo;
-      updateData.notasGonzalo = newNotas;
+      const newNotas = typeof body.notasGonzalo === 'string' ? body.notasGonzalo.trim() : (body.notasGonzalo ?? '');
+      const prevNotas = typeof oldTurn.notasGonzalo === 'string' ? oldTurn.notasGonzalo.trim() : (oldTurn.notasGonzalo ?? '');
+      const hasRealNotasChange = newNotas !== prevNotas;
 
-      if (oldTurn.clienteId) {
-        // Fetch all other turnos for this client
-        const allClientTurnos = await prisma.turno.findMany({
-          where: {
-            clienteId: oldTurn.clienteId,
-            id: { not: id }
-          },
-          select: { id: true, fecha: true, horaInicio: true }
-        });
+      if (hasRealNotasChange) {
+        updateData.notasGonzalo = newNotas;
 
-        // Determine chronological boundary of oldTurn
-        const currentTurnDateIso = (checkFechaStr || toUtcDateStr(oldTurn.fecha));
-        const currentTurnStartMin = timeToMinutes(checkHoraInicio || oldTurn.horaInicio);
-
-        // Subsequent turnos: date is strictly after, or same date and time >= current
-        const subsequentIds = allClientTurnos.filter(t => {
-          const tDateIso = toUtcDateStr(t.fecha);
-          if (tDateIso > currentTurnDateIso) return true;
-          if (tDateIso === currentTurnDateIso) {
-            return timeToMinutes(t.horaInicio) >= currentTurnStartMin;
-          }
-          return false;
-        }).map(t => t.id);
-
-        if (subsequentIds.length > 0) {
-          await prisma.turno.updateMany({
-            where: { id: { in: subsequentIds } },
-            data: { notasGonzalo: newNotas }
+        if (oldTurn.clienteId) {
+          // Fetch all other turnos for this client
+          const allClientTurnos = await prisma.turno.findMany({
+            where: {
+              clienteId: oldTurn.clienteId,
+              id: { not: id }
+            },
+            select: { id: true, fecha: true, horaInicio: true }
           });
-        }
 
-        // Also update client baseline so future new appointments start with this note
-        clientUpdateData.notasGonzalo = newNotas;
+          // Determine chronological boundary of oldTurn
+          const currentTurnDateIso = (checkFechaStr || toUtcDateStr(oldTurn.fecha));
+          const currentTurnStartMin = timeToMinutes(checkHoraInicio || oldTurn.horaInicio);
+
+          // Subsequent turnos: date is strictly after, or same date and time >= current
+          const subsequentIds = allClientTurnos.filter(t => {
+            const tDateIso = toUtcDateStr(t.fecha);
+            if (tDateIso > currentTurnDateIso) return true;
+            if (tDateIso === currentTurnDateIso) {
+              return timeToMinutes(t.horaInicio) >= currentTurnStartMin;
+            }
+            return false;
+          }).map(t => t.id);
+
+          if (subsequentIds.length > 0) {
+            await prisma.turno.updateMany({
+              where: { id: { in: subsequentIds } },
+              data: { notasGonzalo: newNotas }
+            });
+          }
+
+          // Also update client baseline so future new appointments start with this note
+          clientUpdateData.notasGonzalo = newNotas;
+          console.log(`[Turno PUT notasGonzalo] turno=${id} client=${oldTurn.clienteId} by="${authorLabel}" cascaded=${subsequentIds.length}`);
+        }
       }
     }
 

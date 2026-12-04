@@ -3643,4 +3643,14 @@ Gonzalo Siri reportó en WhatsApp (`media_1794880228474_3af04c0b.jpg`): *"Turnos
 - [x] Incorporar la opción `Comentarios` al inicio del desplegable de **Zonas Extra (Otros)** (debajo de `Seleccionar subzona...`) con input de texto libre en Nuevo Turno, Editar Turno (`agenda/page.js`) y Alta de Turno (`alta-turno/page.js`).
 - [x] Aplicar limpieza defensiva en `POST /api/admin/turnos` y `PUT /api/admin/turnos/[id]`.
 - [x] Asegurar que `Zonas realizadas` (`getZonasRealizadasSummary`) y Estadísticas ignoren texto libre fuera del listado oficial de Otros (`zonas_otros_lista`).
-- [ ] Compilar (`npm run build`), pushear a `main` y `staging`, y desplegar Producción (`:3006`) y Staging (`:3008`).
+- [x] Compilar (`npm run build`), pushear a `main` y `staging`, y desplegar Producción (`:3006`) y Staging (`:3008`).
+
+
+## 📅 Sesión: 3 de Diciembre de 2026 (D-199 / ERR-79 — Eliminación de Auto-Guardados, Aviso de Cambios sin Guardar y Blindaje de Observaciones del Operador)
+
+### 🎯 Tareas en curso / Objetivos
+- [x] Auditoría forense de código + PostgreSQL Producción (`agenda_db`) + 31 backups nocturnos (`/srv/gonzalo-dep/backups`): identificada causa raíz exacta (sobrescritura retroactiva al abrir turnos viejos y tocar `📁 Ficha Cliente` / editar otros campos + auto-guardados silenciosos en `onBlur` y cierre + `draft_notas_` obsoleto en `localStorage`).
+- [x] Blindaje backend en `PUT /api/admin/turnos/[id]/route.js` y `PUT /api/admin/clientes/[id]/route.js`: solo actualiza y propaga `notasGonzalo` si el valor cambió realmente respecto al registro actual.
+- [x] Eliminación de auto-guardados silenciosos, creación de `handleSaveNotasOperador` dedicado, `openTurnoDetails` con recarga fresca desde BD, `initializedTurnoIdRef`, `draft_notas_` v2 y modal portaleado `⚠️ Tenés cambios sin guardar` en `src/app/admin/agenda/page.js` y `src/app/admin/clientes/page.js`.
+- [x] Compilación local verificada (`npm run build`: 31/31 rutas, 0 errores).
+- [ ] Push a `main` y `staging` y despliegue secuencial en Producción (`:3006`) y Staging (`:3008`).
