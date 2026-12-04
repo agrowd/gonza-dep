@@ -2655,3 +2655,16 @@
 - `src/app/page.js`: agregado `lookupResultRef` y `useEffect` de auto-scroll suave (con cierre de teclado móvil) tras consultar el correo, y scroll al tope al pasar a Paso 2/3.
 - `src/app/api/admin/estadisticas/route.js` y `src/app/api/admin/estadisticas/consolidado-mensual/route.js`: removido `'CANCELADO'` del filtro de ocupación (conservando `'NO_ASISTIO'`).
 - `src/app/admin/estadisticas/page.js`: inicializado y reseteado `followUpFilter` en `'WITHOUT_FUTURE'`.
+
+
+---
+
+## Sesión: 4 de Diciembre de 2026 (Restauración Autorizada de 17 Potencias de la Nueva Máquina en Producción — Seguimiento D-199 / ERR-79)
+
+### Solicitud del Usuario:
+- Confirmación explícita (`"Te doy el ok"`) para restaurar automáticamente desde los backups nocturnos las 17 potencias de la nueva máquina (`L... F... E...`) que habían sido sobrescritas por `ERR-79` en Producción (`agenda_db`).
+
+### Ejecución y Verificación:
+- **Backup de seguridad previo**: `/srv/gonzalo-dep/backups/agenda_db_pre_restore_potencias_20261204_183919.sql` (8.7 MB).
+- **Auditoría previa en vivo**: se verificó que ninguno de los 17 clientes había recibido ediciones manuales posteriores al 03/12, y se usó guarda optimista (`WHERE COALESCE("notasGonzalo", '') = valor_esperado`) dentro de una transacción atómica (`BEGIN; ... COMMIT;`).
+- **Resultado verificado en PostgreSQL (`agenda_db`)**: **51/51 filas restauradas (`17 fichas de Cliente` + `34 turnos`: las sesiones de noviembre/diciembre donde se cargó la nueva potencia + los 17 turnos futuros `SEÑADO`/`REPROGRAMADO`)**, tocando exclusivamente la columna `"notasGonzalo"` y dejando intactos turnos históricos previos y todos los demás datos.

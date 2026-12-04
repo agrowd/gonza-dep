@@ -3666,3 +3666,12 @@ Gonzalo Siri reportó en WhatsApp (`media_1794880228474_3af04c0b.jpg`): *"Turnos
 - [x] Excluir turnos `CANCELADO` del cálculo de `% Ocupación de Agenda` manteniendo `NO_ASISTIO` (ausentes) en `estadisticas/route.js` y `consolidado-mensual/route.js`.
 - [x] Establecer `"Solo sin turno futuro"` (`WITHOUT_FUTURE`) como filtro por defecto en Cancelados, Ausentes, Va a avisar y Mantenimiento en `src/app/admin/estadisticas/page.js`.
 - [x] Compilar (`npm run build`), pushear a `main` y `staging`, y desplegar Producción (`:3006`) y Staging (`:3008`).
+
+
+## 📅 Sesión: 4 de Diciembre de 2026 (Restauración de 17 Potencias en Producción — Seguimiento D-199 / ERR-79)
+
+### 🎯 Tareas en curso / Objetivos
+- [x] Auditar en vivo los 17 clientes afectados en `agenda_db` (Producción) contra los 86 backups de `/srv/gonzalo-dep/backups/` para obtener los textos exactos (incluyendo saltos de línea) y comprobar que ninguno había sido editado manualmente desde el 03/12.
+- [x] Crear backup completo previo a la restauración (`agenda_db_pre_restore_potencias_20261204_183919.sql`, 8.7 MB).
+- [x] Ejecutar transacción SQL atómica (`BEGIN; ... COMMIT;`) con guarda de concurrencia optimista (`COALESCE("notasGonzalo", '') = expectedOld`) restaurando únicamente `"notasGonzalo"` en **17 fichas de `Cliente`** y **34 registros de `Turno`** (sesiones de nov/dic donde se cargó la potencia nueva + los 17 turnos futuros `SEÑADO`/`REPROGRAMADO`), preservando intactos los turnos históricos anteriores y todos los demás campos (`51/51 UPDATE 1`, `0` omitidos).
+- [x] Verificar post-commit leyendo los 17 clientes y 34 turnos directamente desde `agenda_db`.
