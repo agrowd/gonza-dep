@@ -2634,3 +2634,24 @@
 - `src/app/api/admin/turnos/[id]/route.js` y `src/app/api/admin/clientes/[id]/route.js`: solo persisten y propagan `notasGonzalo` cuando el valor realmente cambió respecto a BD.
 - `src/app/admin/agenda/page.js`: eliminados todos los auto-guardados silenciosos (`onBlur`, Cumpleaños, cierre, Ficha Cliente, Siguiente Turno, Reprogramar y cambios de estado); creado `handleSaveNotasOperador` dedicado y atómico; botones Guardar explícitos por sección con estado `⏳ Guardando...`; recarga fresca `openTurnoDetails`; `initializedTurnoIdRef` sin pisado; `draft_notas_` v2 `{ value, baseValue }`; modal portaleado iOS-safe `⚠️ Tenés cambios sin guardar` (`💾 Guardar y continuar`, `🗑️ Descartar cambios y salir`, `Volver a la ficha`).
 - `src/app/admin/clientes/page.js`: `handleSaveNotes` solo envía `notasGonzalo` si cambió, y `handleCloseProfile` muestra modal `⚠️ Tenés cambios sin guardar`.
+
+
+---
+
+## Sesión: 3 de Diciembre de 2026 (D-200 — 6 Ajustes de UX y Estadísticas)
+
+### Solicitudes del Usuario (`media_1796338750037_57b946d9.jpg` a `media_1796338868661_66aed78e.png`):
+1. Apartado `Siguiente turno agendado` en ficha de turno: que ocupe el ancho completo sin recortar info ni el check `Cobrar`.
+2. `Agendar nuevo turno` (`/admin/alta-turno`): dividir las zonas en selectores por servicio igual que en los demás módulos, ocultando los demás servicios al elegir una zona.
+3. `Gestión de Gastos y Balance`: colocar `+ Nuevo Gasto` arriba de los campos de fecha.
+4. Autogestión (`/`): al consultar el mail, hacer scroll automático hacia el turno activo o las zonas.
+5. `% Ocupación de Agenda` en Estadísticas y Consolidado Mensual: excluir turnos `CANCELADO` del tiempo ocupado (manteniendo `NO_ASISTIO` / ausentes).
+6. Estadísticas de Cancelados, Ausentes, Va a avisar y Mantenimiento: dejar seleccionado por defecto `"Solo sin turno futuro"`.
+
+### Implementación (D-200):
+- `src/app/admin/agenda/page.js`: tarjetas 100% ancho en `Siguiente turno agendado` con fecha, badge `Más lejano`, seña, pill `Cobrar` con checkbox y lista completa de zonas.
+- `src/app/admin/alta-turno/page.js`: `groupedZonesByService` + desplegables por servicio + exclusividad automática (ocultando servicios no seleccionados y mostrando `Otros` solo bajo Depilación Láser).
+- `src/app/admin/gastos/page.js`: reubicado `+ Nuevo Gasto` al principio de `.controls`, arriba de `Desde / Hasta`.
+- `src/app/page.js`: agregado `lookupResultRef` y `useEffect` de auto-scroll suave (con cierre de teclado móvil) tras consultar el correo, y scroll al tope al pasar a Paso 2/3.
+- `src/app/api/admin/estadisticas/route.js` y `src/app/api/admin/estadisticas/consolidado-mensual/route.js`: removido `'CANCELADO'` del filtro de ocupación (conservando `'NO_ASISTIO'`).
+- `src/app/admin/estadisticas/page.js`: inicializado y reseteado `followUpFilter` en `'WITHOUT_FUTURE'`.

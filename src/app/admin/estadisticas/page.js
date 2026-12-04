@@ -211,8 +211,8 @@ export default function EstadisticasPage() {
   const [selectedZonasServicioId, setSelectedZonasServicioId] = useState('');
   const [selectedCanalesFilter, setSelectedCanalesFilter] = useState([]);
 
-  // Filtro de seguimiento para re-agendados (Cancelados, Ausentes, Va a avisar, Mantenimiento)
-  const [followUpFilter, setFollowUpFilter] = useState('ALL'); // 'ALL' | 'WITHOUT_FUTURE' | 'WITH_FUTURE'
+  // Filtro de seguimiento para re-agendados (Cancelados, Ausentes, Va a avisar, Mantenimiento) — por defecto "Solo sin turno futuro" (D-200)
+  const [followUpFilter, setFollowUpFilter] = useState('WITHOUT_FUTURE'); // 'ALL' | 'WITHOUT_FUTURE' | 'WITH_FUTURE'
   // Filtro por Recepcionista / Captador en Comisiones (D-193)
   const [selectedComisionUser, setSelectedComisionUser] = useState('ALL');
 
@@ -284,7 +284,7 @@ export default function EstadisticasPage() {
     setSelectedZonesFilter([]);
     setSelectedZonasServicioId('');
     setSelectedCanalesFilter([]);
-    setFollowUpFilter('ALL');
+    setFollowUpFilter('WITHOUT_FUTURE');
     setSelectedComisionUser('ALL');
   };
 

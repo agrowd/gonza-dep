@@ -310,7 +310,8 @@ export async function GET(request) {
         const turnoIntervals = [];
 
         for (const t of dayTurnos) {
-          if (!['REALIZADO', 'CANCELADO', 'NO_ASISTIO', 'SEÑADO', 'REPROGRAMADO', 'PENDIENTE_AUTORIZACION', 'PENDIENTE_PAGO'].includes(t.estado)) {
+          // Excluir CANCELADO de los minutos ocupados; los turnos NO_ASISTIO (ausentes) siguen contando (D-200)
+          if (!['REALIZADO', 'NO_ASISTIO', 'SEÑADO', 'REPROGRAMADO', 'CONSULTA', 'PENDIENTE_AUTORIZACION', 'PENDIENTE_PAGO'].includes(t.estado)) {
             continue;
           }
           const startM = timeToMinutes(t.horaInicio);

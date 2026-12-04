@@ -50,12 +50,44 @@ function AltaTurnoContent() {
   // 1. Zones Catalog & Selection
   const [zones, setZones] = useState([]);
   const [selectedZoneIds, setSelectedZoneIds] = useState([]);
+  const [expandedServices, setExpandedServices] = useState({});
   const [isNuevoCliente, setIsNuevoCliente] = useState(false);
   const [hasOtros, setHasOtros] = useState(false);
   const [otrosTexto, setOtrosTexto] = useState('');
   const [otrosList, setOtrosList] = useState([]);
   const [otrosPrecio, setOtrosPrecio] = useState(0);
   const [zonasOtrosList, setZonasOtrosList] = useState(DEFAULT_ZONAS_OTROS);
+
+  const toggleServiceAccordion = (serviceId) => {
+    setExpandedServices(prev => ({
+      ...prev,
+      [serviceId]: !prev[serviceId]
+    }));
+  };
+
+  // Agrupamiento de zonas por servicio (mismo patrón y exclusividad que Agenda - D-174 / D-200)
+  const groupedZonesByService = useMemo(() => {
+    const groups = new Map();
+    for (const z of zones) {
+      const sId = z.servicio?.id || 'depilacion-laser';
+      const sName = z.servicio?.nombre || 'Depilación Láser';
+      const sOrder = z.servicio?.orden !== undefined ? z.servicio.orden : 0;
+
+      if (!groups.has(sId)) {
+        groups.set(sId, {
+          id: sId,
+          nombre: sName,
+          orden: sOrder,
+          zonas: []
+        });
+      }
+      groups.get(sId).zonas.push(z);
+    }
+    return Array.from(groups.values()).sort((a, b) => {
+      if (a.orden !== b.orden) return a.orden - b.orden;
+      return a.nombre.localeCompare(b.nombre);
+    });
+  }, [zones]);
 
   // Duration State: automatically calculated, but operator can edit it
   const [customDuration, setCustomDuration] = useState(null);
@@ -760,56 +792,129 @@ function AltaTurnoContent() {
             </div>
           </div>
 
-          <div className={styles.zonesList}>
+          {/* Selector de Servicios y Zonas con exclusividad igual que en Agenda (D-174 / D-200) */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem', marginBottom: '16px' }}>
             {(() => {
-              const firstSelectedZone = selectedZoneIds.length > 0
-                ? zones.find(z => selectedZoneIds.includes(z.id))
-                : null;
-              const activeServiceId = firstSelectedZone ? (firstSelectedZone.servicioId || 'default') : null;
-              const visibleZones = activeServiceId
-                ? zones.filter(z => (z.servicioId || 'default') === activeServiceId)
-                : zones;
-              return visibleZones.map(z => {
-                const active = selectedZoneIds.includes(z.id);
-                return (
-                  <div
-                    key={z.id}
-                    className={`${styles.zoneItem} ${active ? styles.zoneItemActive : ''}`}
-                    onClick={() => toggleZone(z.id)}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={active}
-                      readOnly
-                      className={styles.zoneCheckbox}
-                    />
-                    <div className={styles.zoneInfo}>
-                      <span className={styles.zoneName}>{z.nombre}</span>
-                      <span className={styles.zoneDuration}>{z.duracionMinutos} min</span>
-                    </div>
-                  </div>
-                );
-              });
-            })()}
+              const depilacionGroup = groupedZonesByService.find(g => g.nombre?.toLowerCase().includes('depilaci')) || groupedZonesByService[0];
+              const activeServiceGroup = (hasOtros && depilacionGroup)
+                ? depilacionGroup
+                : groupedZonesByService.find(g =>
+                    selectedZoneIds.some(id => g.zonas.some(gz => String(gz.id) === String(id)))
+                  );
+              const visibleGroups = activeServiceGroup
+                ? [activeServiceGroup]
+                : groupedZonesByService;
+              const showOtrosOption = !activeServiceGroup || (depilacionGroup && activeServiceGroup.id === depilacionGroup.id);
 
-            {/* OTROS Checkbox */}
-            <div
-              className={`${styles.zoneItem} ${styles.zoneItemCustom} ${hasOtros ? styles.zoneItemActive : ''}`}
-              onClick={() => {
-                setHasOtros(prev => !prev);
-              }}
-            >
-              <input
-                type="checkbox"
-                checked={hasOtros}
-                readOnly
-                className={styles.zoneCheckbox}
-              />
-              <div className={styles.zoneInfo}>
-                <span className={styles.zoneName}>Otros (Extras)</span>
-                <span className={styles.zoneDuration}>Zonas combinadas</span>
-              </div>
-            </div>
+              return (
+                <>
+                  {visibleGroups.map(group => {
+                    const selectedInGroup = selectedZoneIds.filter(id => group.zonas.some(gz => String(gz.id) === String(id))).length;
+                    const isDepilacionGroup = depilacionGroup && group.id === depilacionGroup.id;
+                    const countBadge = selectedInGroup + (isDepilacionGroup && hasOtros ? 1 : 0);
+                    const isExpanded = expandedServices[group.id] !== undefined
+                      ? expandedServices[group.id]
+                      : (countBadge > 0 || visibleGroups.length === 1);
+
+                    return (
+                      <div
+                        key={group.id}
+                        style={{
+                          border: countBadge > 0 ? '1.5px solid #7a1f1e' : '1px solid #cbd5e1',
+                          borderRadius: '10px',
+                          overflow: 'hidden',
+                          backgroundColor: '#ffffff',
+                          transition: 'all 0.15s ease'
+                        }}
+                      >
+                        <div
+                          onClick={() => toggleServiceAccordion(group.id)}
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            padding: '0.7rem 0.9rem',
+                            cursor: 'pointer',
+                            backgroundColor: countBadge > 0 ? 'rgba(122, 31, 30, 0.06)' : '#f8fafc',
+                            userSelect: 'none',
+                            touchAction: 'manipulation'
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                            <span style={{ fontWeight: 700, fontSize: '0.92rem', color: '#0f172a' }}>{group.nombre}</span>
+                            {countBadge > 0 && (
+                              <span style={{ backgroundColor: '#7a1f1e', color: '#ffffff', fontSize: '0.72rem', fontWeight: 800, padding: '0.15rem 0.5rem', borderRadius: '12px' }}>
+                                {countBadge} {countBadge === 1 ? 'zona' : 'zonas'}
+                              </span>
+                            )}
+                          </div>
+                          <span style={{ fontSize: '0.78rem', color: '#64748b', fontWeight: 600, whiteSpace: 'nowrap' }}>
+                            {isExpanded ? '▲ Cerrar' : '▼ Abrir'}
+                          </span>
+                        </div>
+
+                        {isExpanded && (
+                          <div style={{
+                            display: 'grid',
+                            gridTemplateColumns: 'repeat(auto-fill, minmax(145px, 1fr))',
+                            gap: '8px',
+                            padding: '10px',
+                            maxHeight: '260px',
+                            overflowY: 'auto',
+                            borderTop: '1px solid #e2e8f0',
+                            backgroundColor: '#ffffff'
+                          }}>
+                            {group.zonas.map(z => {
+                              const active = selectedZoneIds.includes(z.id);
+                              return (
+                                <div
+                                  key={z.id}
+                                  className={`${styles.zoneItem} ${active ? styles.zoneItemActive : ''}`}
+                                  onClick={() => toggleZone(z.id)}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={active}
+                                    readOnly
+                                    className={styles.zoneCheckbox}
+                                  />
+                                  <div className={styles.zoneInfo}>
+                                    <span className={styles.zoneName}>{z.nombre}</span>
+                                    <span className={styles.zoneDuration}>{z.duracionMinutos} min</span>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+
+                  {/* OTROS Checkbox (solo visible para Depilación Láser o cuando no hay otro servicio elegido) */}
+                  {showOtrosOption && (
+                    <div
+                      className={`${styles.zoneItem} ${styles.zoneItemCustom} ${hasOtros ? styles.zoneItemActive : ''}`}
+                      onClick={() => {
+                        setHasOtros(prev => !prev);
+                      }}
+                      style={{ width: '100%', boxSizing: 'border-box' }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={hasOtros}
+                        readOnly
+                        className={styles.zoneCheckbox}
+                      />
+                      <div className={styles.zoneInfo}>
+                        <span className={styles.zoneName}>+ Agregar Zona Extra no listada (Otros)</span>
+                        <span className={styles.zoneDuration}>Zonas combinadas</span>
+                      </div>
+                    </div>
+                  )}
+                </>
+              );
+            })()}
           </div>
 
           {/* Fields for OTROS (D-169 / D-177: Renglones dinámicos con selector desplegable) */}

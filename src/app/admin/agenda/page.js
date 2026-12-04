@@ -6932,38 +6932,59 @@ export default function AgendaPage() {
                                   </span>
                                 </button>
                                 {isFutureSenasOpen && (
-                                  <div style={{ padding: '0.5rem 0.6rem', overflowX: 'auto', WebkitOverflowScrolling: 'touch', width: '100%', boxSizing: 'border-box' }}>
-                                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.78rem', minWidth: '420px', tableLayout: 'auto' }}>
-                                      <thead>
-                                        <tr style={{ borderBottom: '1px solid #e2e8f0', color: '#64748b', textAlign: 'left' }}>
-                                          <th style={{ padding: '0.35rem 0.4rem', fontWeight: 700, width: '105px', minWidth: '105px', whiteSpace: 'nowrap' }}>FECHA</th>
-                                          <th style={{ padding: '0.35rem 0.4rem', fontWeight: 700, minWidth: '160px', whiteSpace: 'nowrap' }}>ZONAS</th>
-                                          <th style={{ padding: '0.35rem 0.4rem', fontWeight: 700, textAlign: 'right', width: '80px', minWidth: '80px', whiteSpace: 'nowrap' }}>SEÑA</th>
-                                          <th style={{ padding: '0.35rem 0.4rem', fontWeight: 700, textAlign: 'center', width: '55px', minWidth: '55px', whiteSpace: 'nowrap' }}>COBRAR</th>
-                                        </tr>
-                                      </thead>
-                                      <tbody>
-                                        {clientFutureTurnos.map((ft, idx) => {
-                                          const isChecked = Boolean(selectedFutureSenas[ft.id]);
-                                          const isFarthest = idx === clientFutureTurnos.length - 1;
-                                          const ftDateFormatted = ft.fecha ? new Date(ft.fecha).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' }) : '—';
-                                          return (
-                                            <tr key={ft.id} style={{ borderBottom: '1px solid #f1f5f9', backgroundColor: isChecked ? '#f0fdf4' : 'transparent' }}>
-                                              <td style={{ padding: '0.4rem', fontWeight: 600, color: '#1e293b', verticalAlign: 'top', whiteSpace: 'nowrap' }}>
-                                                <div>{ftDateFormatted}</div>
-                                                {isFarthest && (
-                                                  <span style={{ fontSize: '0.64rem', backgroundColor: '#e0e7ff', color: '#3730a3', padding: '1px 5px', borderRadius: '4px', fontWeight: 700, display: 'inline-block', marginTop: '2px' }}>
-                                                    Más lejano
-                                                  </span>
-                                                )}
-                                              </td>
-                                              <td style={{ padding: '0.4rem', color: '#475569', minWidth: '160px', wordBreak: 'normal', whiteSpace: 'normal', overflowWrap: 'break-word', verticalAlign: 'top', lineHeight: '1.3' }}>
-                                                {formatTurnoZonasList(ft.zonas)}
-                                              </td>
-                                              <td style={{ padding: '0.4rem', textAlign: 'right', fontWeight: 700, color: '#16a34a', whiteSpace: 'nowrap', verticalAlign: 'top' }}>
-                                                ${Number(ft.valorSeña || 0).toLocaleString('es-AR')}
-                                              </td>
-                                              <td style={{ padding: '0.4rem', textAlign: 'center', verticalAlign: 'top' }}>
+                                  <div style={{ padding: '0.5rem 0.6rem', width: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                                    {clientFutureTurnos.map((ft, idx) => {
+                                      const isChecked = Boolean(selectedFutureSenas[ft.id]);
+                                      const isFarthest = idx === clientFutureTurnos.length - 1;
+                                      const ftDateFormatted = ft.fecha ? new Date(ft.fecha).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' }) : '—';
+                                      return (
+                                        <div
+                                          key={ft.id}
+                                          style={{
+                                            width: '100%',
+                                            boxSizing: 'border-box',
+                                            padding: '0.55rem 0.65rem',
+                                            borderRadius: '8px',
+                                            border: isChecked ? '1.5px solid #86efac' : '1px solid #e2e8f0',
+                                            backgroundColor: isChecked ? '#f0fdf4' : '#f8fafc',
+                                            display: 'flex',
+                                            flexDirection: 'column',
+                                            gap: '0.35rem'
+                                          }}
+                                        >
+                                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.45rem', flexWrap: 'wrap' }}>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                                              <span style={{ fontSize: '0.84rem', fontWeight: 800, color: '#1e293b', whiteSpace: 'nowrap' }}>
+                                                📅 {ftDateFormatted}
+                                              </span>
+                                              {isFarthest && (
+                                                <span style={{ fontSize: '0.66rem', backgroundColor: '#e0e7ff', color: '#3730a3', padding: '2px 6px', borderRadius: '4px', fontWeight: 700, whiteSpace: 'nowrap' }}>
+                                                  Más lejano
+                                                </span>
+                                              )}
+                                            </div>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', marginLeft: 'auto', flexShrink: 0 }}>
+                                              <span style={{ fontSize: '0.86rem', fontWeight: 800, color: '#16a34a', whiteSpace: 'nowrap' }}>
+                                                Seña: ${Number(ft.valorSeña || 0).toLocaleString('es-AR')}
+                                              </span>
+                                              <label
+                                                style={{
+                                                  display: 'inline-flex',
+                                                  alignItems: 'center',
+                                                  gap: '0.3rem',
+                                                  cursor: 'pointer',
+                                                  padding: '0.2rem 0.45rem',
+                                                  borderRadius: '6px',
+                                                  backgroundColor: isChecked ? '#dcfce7' : '#ffffff',
+                                                  border: isChecked ? '1px solid #16a34a' : '1px solid #cbd5e1',
+                                                  fontSize: '0.74rem',
+                                                  fontWeight: 700,
+                                                  color: isChecked ? '#166534' : '#334155',
+                                                  whiteSpace: 'nowrap',
+                                                  userSelect: 'none',
+                                                  touchAction: 'manipulation'
+                                                }}
+                                              >
                                                 <input
                                                   type="checkbox"
                                                   checked={isChecked}
@@ -6971,32 +6992,38 @@ export default function AgendaPage() {
                                                   style={{
                                                     width: '18px',
                                                     height: '18px',
+                                                    margin: 0,
                                                     cursor: 'pointer',
                                                     accentColor: '#16a34a'
                                                   }}
                                                 />
-                                              </td>
-                                            </tr>
-                                          );
-                                        })}
-                                      </tbody>
-                                    </table>
+                                                <span>Cobrar</span>
+                                              </label>
+                                            </div>
+                                          </div>
+                                          <div style={{ fontSize: '0.78rem', color: '#475569', lineHeight: 1.35, wordBreak: 'break-word', overflowWrap: 'break-word' }}>
+                                            <strong style={{ color: '#334155' }}>Zonas:</strong> {formatTurnoZonasList(ft.zonas)}
+                                          </div>
+                                        </div>
+                                      );
+                                    })}
                                     {sumSelectedFutureSenas > 0 && (
                                       <div style={{
-                                        marginTop: '0.5rem',
-                                        padding: '0.4rem 0.6rem',
+                                        marginTop: '0.15rem',
+                                        padding: '0.45rem 0.65rem',
                                         backgroundColor: '#f0fdf4',
                                         border: '1px solid #bbf7d0',
                                         borderRadius: '6px',
-                                        fontSize: '0.78rem',
+                                        fontSize: '0.8rem',
                                         fontWeight: 700,
                                         color: '#166534',
                                         display: 'flex',
                                         justifyContent: 'space-between',
-                                        alignItems: 'center'
+                                        alignItems: 'center',
+                                        gap: '0.5rem'
                                       }}>
                                         <span>Señas seleccionadas a cobrar:</span>
-                                        <span>+${sumSelectedFutureSenas.toLocaleString('es-AR')}</span>
+                                        <span style={{ whiteSpace: 'nowrap' }}>+${sumSelectedFutureSenas.toLocaleString('es-AR')}</span>
                                       </div>
                                     )}
                                   </div>

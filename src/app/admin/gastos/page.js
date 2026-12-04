@@ -450,6 +450,10 @@ export default function GastosPage() {
         </div>
 
         <div className={styles.controls}>
+          <button onClick={handleOpenCreateGasto} className={styles.btnPrimary}>
+            <span>+</span> Nuevo Gasto
+          </button>
+
           <div className={styles.dateInputsRow}>
             <div className={styles.dateInputGroup}>
               <label>Desde</label>
@@ -480,10 +484,6 @@ export default function GastosPage() {
             disabled={loading}
           >
             {loading ? '⏳' : '🔄'} Actualizar
-          </button>
-
-          <button onClick={handleOpenCreateGasto} className={styles.btnPrimary}>
-            <span>+</span> Nuevo Gasto
           </button>
         </div>
       </div>

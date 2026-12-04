@@ -3653,4 +3653,16 @@ Gonzalo Siri reportó en WhatsApp (`media_1794880228474_3af04c0b.jpg`): *"Turnos
 - [x] Blindaje backend en `PUT /api/admin/turnos/[id]/route.js` y `PUT /api/admin/clientes/[id]/route.js`: solo actualiza y propaga `notasGonzalo` si el valor cambió realmente respecto al registro actual.
 - [x] Eliminación de auto-guardados silenciosos, creación de `handleSaveNotasOperador` dedicado, `openTurnoDetails` con recarga fresca desde BD, `initializedTurnoIdRef`, `draft_notas_` v2 y modal portaleado `⚠️ Tenés cambios sin guardar` en `src/app/admin/agenda/page.js` y `src/app/admin/clientes/page.js`.
 - [x] Compilación local verificada (`npm run build`: 31/31 rutas, 0 errores).
-- [ ] Push a `main` y `staging` y despliegue secuencial en Producción (`:3006`) y Staging (`:3008`).
+- [x] Push a `main` y `staging` (`336cbee`) y despliegue secuencial en Producción (`:3006`) y Staging (`:3008`).
+
+
+## 📅 Sesión: 3 de Diciembre de 2026 (D-200 — 6 Ajustes de UX en Agenda, Alta de Turno, Gastos, Autogestión y Estadísticas)
+
+### 🎯 Tareas en curso / Objetivos
+- [x] Rediseñar acordeón "Siguiente turno agendado" en `src/app/admin/agenda/page.js` a tarjetas 100% ancho (sin recorte de fecha, zonas ni checkbox `Cobrar` en móvil).
+- [x] Agrupar zonas por Servicio con desplegables y exclusividad de servicio en `src/app/admin/alta-turno/page.js` (igual que en Agenda).
+- [x] Mover el botón `+ Nuevo Gasto` por encima de los selectores de fecha en `src/app/admin/gastos/page.js`.
+- [x] Agregar auto-scroll suave automático al consultar email en autogestión (`src/app/page.js`).
+- [x] Excluir turnos `CANCELADO` del cálculo de `% Ocupación de Agenda` manteniendo `NO_ASISTIO` (ausentes) en `estadisticas/route.js` y `consolidado-mensual/route.js`.
+- [x] Establecer `"Solo sin turno futuro"` (`WITHOUT_FUTURE`) como filtro por defecto en Cancelados, Ausentes, Va a avisar y Mantenimiento en `src/app/admin/estadisticas/page.js`.
+- [x] Compilar (`npm run build`), pushear a `main` y `staging`, y desplegar Producción (`:3006`) y Staging (`:3008`).

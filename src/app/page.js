@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import Image from 'next/image';
 import styles from './page.module.css';
 import { calculateTurnDetails, getBusinessHoursUntilTurno } from '@/lib/calculations.js';
@@ -142,11 +142,38 @@ export default function Home() {
     };
   }, [fetchAutogestionZones]);
 
+  const lookupResultRef = useRef(null);
+
   useEffect(() => {
     if (step === 2) {
       fetchAutogestionZones();
     }
+    if (typeof window !== 'undefined' && step > 1) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   }, [step, fetchAutogestionZones]);
+
+  // Auto-scroll automático al resultado (turno activo / saludo / zonas / formulario nuevo cliente) al consultar el email (D-200)
+  useEffect(() => {
+    if (step === 1 && clientChecked && !searchingClient && typeof window !== 'undefined') {
+      try {
+        if (document.activeElement && typeof document.activeElement.blur === 'function') {
+          document.activeElement.blur();
+        }
+      } catch {}
+      const doScroll = () => {
+        if (lookupResultRef.current) {
+          lookupResultRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      };
+      const t1 = setTimeout(doScroll, 110);
+      const t2 = setTimeout(doScroll, 340);
+      return () => {
+        clearTimeout(t1);
+        clearTimeout(t2);
+      };
+    }
+  }, [step, clientChecked, searchingClient]);
 
   // Agrupamiento de zonas por servicio / disciplina para visualización organizada (D-182)
   const serviceGroups = useMemo(() => {
@@ -1005,6 +1032,8 @@ Duración: ${duracionMinutos} min`;
                   </div>
                 </form>
 
+                {/* Anchor for smooth auto-scroll after email lookup (D-200) */}
+                <div ref={lookupResultRef} style={{ scrollMarginTop: '14px' }}>
                 {/* Blocked Client View in Step 1 */}
                 {clientChecked && existingClient && isClientBlocked && (
                   <div style={{ background: '#fef2f2', border: '2px solid #ef4444', borderRadius: '16px', padding: '24px', textAlign: 'center', marginBottom: '24px', boxShadow: '0 4px 16px rgba(239, 68, 68, 0.1)' }}>
@@ -1490,6 +1519,7 @@ Duración: ${duracionMinutos} min`;
                     </button>
                   </form>
                 )}
+                </div>
               </div>
             )}
 
