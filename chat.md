@@ -2668,3 +2668,25 @@
 - **Backup de seguridad previo**: `/srv/gonzalo-dep/backups/agenda_db_pre_restore_potencias_20261204_183919.sql` (8.7 MB).
 - **Auditoría previa en vivo**: se verificó que ninguno de los 17 clientes había recibido ediciones manuales posteriores al 03/12, y se usó guarda optimista (`WHERE COALESCE("notasGonzalo", '') = valor_esperado`) dentro de una transacción atómica (`BEGIN; ... COMMIT;`).
 - **Resultado verificado en PostgreSQL (`agenda_db`)**: **51/51 filas restauradas (`17 fichas de Cliente` + `34 turnos`: las sesiones de noviembre/diciembre donde se cargó la nueva potencia + los 17 turnos futuros `SEÑADO`/`REPROGRAMADO`)**, tocando exclusivamente la columna `"notasGonzalo"` y dejando intactos turnos históricos previos y todos los demás datos.
+
+
+---
+
+## Sesión: 4 de Diciembre de 2026 (Cruce Completo del PDF de 180 Turnos `02/11–04/12` contra BD y los 86 Backups)
+
+### Solicitud del Usuario (`media_1796423737074_0a6ffef7.jpg`, `media_1796423751105_211b4afc.jpg` + PDF `Turnos-comentarios-operador-2026-11-02-a-12-04.pdf`):
+- Gonzalo indica que fueron muchos más de 17 los turnos atendidos desde el `02/11` donde hoy figura `120,...` en lugar de `L... F... E...`, y adjunta el listado completo de 180 turnos realizados entre `02/11/2026` y `04/12/2026`.
+
+### Hallazgos Forenses (180 turnos del PDF + 2 atendidos después de las 16:19 = 182 en BD):
+1. **99 de los 180 turnos del PDF** (más los 2 nuevos atendidos hoy a las `17:00` y `18:30`: *Juan Patricio Ramos* y *Claudio Maidana* = **101 de 182**) **ya tienen guardada su potencia nueva `L... F... E...`** (el 100% de los turnos atendidos desde el despliegue `D-199` del `03/12` noche y todo el `04/12` se guardaron sin ningún fallo).
+2. **Por qué hubo `81` filas en el PDF sin `L...` (y por qué los primeros 17 eran solo los de backups nocturnos)**:
+   - Gonzalo cargaba y guardaba la potencia desde su **iPhone** al terminar la sesión, pero **5 a 45 minutos después**, al abrir ese mismo turno en **otro dispositivo / PC de Recepción** que tenía la Agenda abierta desde más temprano (con el texto viejo `120,...` en memoria) para agendar **Siguiente Turno**, cambiar **Frecuencia**, marcar **Finalizado / Va a avisar** o entrar a **Ficha Cliente**, el auto-guardado viejo sobrescribía la potencia **en el mismo día, horas antes del backup nocturno de las `03:00 AM`**.
+   - Prueba directa: en los días/horas en que corrió un backup intermedio `pre_deploy_*.sql` a la tarde (`04/11`, `06/11`, `18/11`, `20/11`, `25/11`, `26/11`), la potencia `L...` quedó fotografiada antes de ser pisada minutos después (ej. *Andres Val Mendez* guardada `20:04` y pisada `20:54`; *Carlos Lombardi* guardada `13:44` y pisada `16:04`).
+3. **Desglose exacto de las 81 filas sin `L...` del PDF**:
+   - **A) 6 clientes adicionales RECUPERABLES desde backups diurnos `pre_deploy_*.sql`** (*Martin Koncke, Facundo Berot, Carlos Mariano Lombardi, Federico Basavilbaso, Andres Val Mendez, Michel De Caro*) + **1 nota parcial en Obs. Generales** (*Ignacio Reynaldi*: `F8 E8` en cuello).
+   - **B) 8 filas de principios de noviembre de clientes que YA volvieron después y YA TIENEN potencia nueva `L...` en su Ficha actual y en su próximo turno** (*Cristian Lopez, Valery Kirakosyan, Adrian Fernandez, Xavier Sanchez, Alessandro Cafferata, Juan Carlos Santander, David Acosta, Leonardo Ugartemendia*) — además, para 4 de ellos (*Cristian Lopez 02/11, Valery Kirakosyan 02/11, Xavier Sanchez 06/11, Alessandro Cafferata 06/11*) también está en backups la potencia exacta de esa primera sesión de noviembre.
+   - **C) 67 filas (66 clientes únicos; *Yonatan Alonso* está 2 veces)** donde la sobrescritura ocurrió en el mismo día sin que hubiera corrido un backup intermedio en esa ventana de minutos, por lo que nunca llegaron al backup de las `03:00 AM`.
+
+### Restauración Tanda 2 Autorizada (`"restauralas"`):
+- Backup previo: `/srv/gonzalo-dep/backups/agenda_db_pre_restore_potencias_batch2_20261204_225907.sql` (8.75 MB).
+- Ejecución atómica verificada: **`19/19 UPDATE 1`** (5 fichas de `Cliente` + 14 registros de `Turno`), dejando intactas las potencias nuevas de diciembre en los clientes recurrentes.
