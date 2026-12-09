@@ -539,6 +539,8 @@ export default function AgendaPage() {
   const tempClientFechaPrimerTurnoRef = useRef('');
   const tempClientSesionesPreviasRef = useRef(0);
   const initializedTurnoIdRef = useRef(null);
+  const selectedTurnoRef = useRef(null);
+  const isAnySaveInFlightRef = useRef(false);
   const [tempTurnoObservaciones, setTempTurnoObservaciones] = useState('');
   const [tempMontoEfectivo, setTempMontoEfectivo] = useState('');
   const [tempMontoTransferencia, setTempMontoTransferencia] = useState('');
@@ -2734,26 +2736,165 @@ export default function AgendaPage() {
     }
   };
 
-  // Sincronización automática periódica en segundo plano (cada 45 segundos) si pestaña activa y sin modales abiertos
+  // Mantener refs sincronizados para live-sync seguro entre múltiples dispositivos (Box + Recepción - D-202)
   useEffect(() => {
-    const syncInterval = setInterval(() => {
+    selectedTurnoRef.current = selectedTurno;
+  }, [selectedTurno]);
+
+  useEffect(() => {
+    isAnySaveInFlightRef.current = Boolean(
+      savingNotasOperador ||
+      savingObsGenerales ||
+      savingTurnoObs ||
+      savingFechaSesiones ||
+      savingFrecuencia ||
+      savingBox ||
+      savingOperador ||
+      savingMetodoPago ||
+      savingSplitPago ||
+      savingDineroAFavor ||
+      savingComision ||
+      isSavingBeforeExit
+    );
+  }, [
+    savingNotasOperador,
+    savingObsGenerales,
+    savingTurnoObs,
+    savingFechaSesiones,
+    savingFrecuencia,
+    savingBox,
+    savingOperador,
+    savingMetodoPago,
+    savingSplitPago,
+    savingDineroAFavor,
+    savingComision,
+    isSavingBeforeExit
+  ]);
+
+  // Sincroniza en vivo el turno actualmente abierto desde PostgreSQL sin pisar campos que el usuario esté editando (D-202)
+  const syncOpenTurnoFromServer = useCallback(async () => {
+    const prevSnap = selectedTurnoRef.current;
+    if (!prevSnap?.id || isAnySaveInFlightRef.current) return;
+    try {
+      const res = await fetch(`/api/admin/turnos/${prevSnap.id}?_t=${Date.now()}`, {
+        credentials: 'include',
+        cache: 'no-store'
+      });
+      if (!res.ok) return;
+      const fresh = await res.json().catch(() => null);
+      if (!fresh || fresh.error) return;
+      // Si cambió el turno abierto o empezó un guardado mientras viajaba el GET, abortar para no pisar nada
       if (
-        typeof document !== 'undefined' &&
-        document.visibilityState === 'visible' &&
-        !isDetailsOpen &&
-        !isEditing &&
-        !isNewOpen &&
-        !isBlockModalOpen &&
-        !cancelModalTurno &&
-        !resendEmailModalTurno &&
-        !resendWppModalTurno
+        !selectedTurnoRef.current ||
+        selectedTurnoRef.current.id !== fresh.id ||
+        initializedTurnoIdRef.current !== fresh.id ||
+        isAnySaveInFlightRef.current
       ) {
+        return;
+      }
+
+      const oldSnap = selectedTurnoRef.current;
+      const oldNotas = getBaselineNotasGonzalo(oldSnap);
+      const freshNotas = getBaselineNotasGonzalo(fresh);
+      const oldClientObs = oldSnap.cliente?.observaciones || '';
+      const freshClientObs = fresh.cliente?.observaciones || '';
+      const oldTurnoObs = oldSnap.observaciones || '';
+      const freshTurnoObs = fresh.observaciones || '';
+      const oldFreq = Number(oldSnap.cliente?.frecuencia || 4);
+      const freshFreq = Number(fresh.cliente?.frecuencia || 4);
+      const oldBox = oldSnap.boxId || oldSnap.box?.id || '';
+      const freshBox = fresh.boxId || fresh.box?.id || '';
+      const oldOp = oldSnap.operadorId || '';
+      const freshOp = fresh.operadorId || '';
+      const oldMetodo = oldSnap.metodoPago || 'TRANSFERENCIA';
+      const freshMetodo = fresh.metodoPago || 'TRANSFERENCIA';
+      const oldEf = oldSnap.montoEfectivo ?? '';
+      const freshEf = fresh.montoEfectivo ?? '';
+      const oldTr = oldSnap.montoTransferencia ?? '';
+      const freshTr = fresh.montoTransferencia ?? '';
+      const oldComUser = oldSnap.comisionUsuarioId || '';
+      const freshComUser = fresh.comisionUsuarioId || '';
+      const oldComPct = Number(oldSnap.comisionPorcentaje ?? oldSnap.comisionUsuario?.comisionTurnoPct ?? 0);
+      const freshComPct = Number(fresh.comisionPorcentaje ?? fresh.comisionUsuario?.comisionTurnoPct ?? 0);
+      const oldComGest = oldSnap.comisionGestion || '';
+      const freshComGest = fresh.comisionGestion || '';
+      const oldDinero = getBaselineDineroAFavor(oldSnap);
+      const freshDinero = getBaselineDineroAFavor(fresh);
+
+      selectedTurnoRef.current = fresh;
+      setSelectedTurno(curr => (curr && curr.id === fresh.id ? fresh : curr));
+      setAppointments(prevList => prevList.map(t => (t.id === fresh.id ? { ...t, ...fresh } : t)));
+
+      // Solo actualizar cada input temporal si el operador/recepción NO tiene cambios sin guardar en ESE campo
+      setTempClientNotasGonzalo(curr => ((curr || '').trim() === (oldNotas || '').trim() ? freshNotas : curr));
+      setTempClientObservaciones(curr => ((curr || '') === oldClientObs ? freshClientObs : curr));
+      setTempTurnoObservaciones(curr => ((curr || '') === oldTurnoObs ? freshTurnoObs : curr));
+      setTempClientFrecuencia(curr => (Number(curr || 4) === oldFreq ? freshFreq : curr));
+      setTempBoxId(curr => ((curr || '') === oldBox ? freshBox : curr));
+      setTempOperadorId(curr => ((curr || '') === oldOp ? freshOp : curr));
+      setTempMetodoPago(curr => ((curr || 'TRANSFERENCIA') === oldMetodo ? freshMetodo : curr));
+      setTempMontoEfectivo(curr => (String(curr ?? '') === String(oldEf ?? '') ? freshEf : curr));
+      setTempMontoTransferencia(curr => (String(curr ?? '') === String(oldTr ?? '') ? freshTr : curr));
+      setTempComisionUsuarioId(curr => ((curr || '') === oldComUser ? freshComUser : curr));
+      setTempComisionPorcentaje(curr => (Number(curr || 0) === oldComPct ? freshComPct : curr));
+      setTempComisionGestion(curr => ((curr || '') === oldComGest ? freshComGest : curr));
+      setTempDineroAFavor(curr => {
+        if (String(curr ?? '') === String(oldDinero ?? '')) {
+          setInitialDineroAFavor(freshDinero);
+          return freshDinero;
+        }
+        return curr;
+      });
+    } catch (_) {}
+  }, [zones]);
+
+  // Sincronización automática multi-dispositivo (Box <-> Recepción - D-202):
+  // - Con ficha abierta (sin modo edición): refresca cada 6s y al volver a enfocar la pantalla, actualizando solo campos limpios.
+  // - Con calendario abierto (sin modales): refresca cada 12s y al volver a enfocar la pantalla.
+  useEffect(() => {
+    const canSyncCalendar =
+      !isDetailsOpen &&
+      !isEditing &&
+      !isNewOpen &&
+      !isBlockModalOpen &&
+      !cancelModalTurno &&
+      !resendEmailModalTurno &&
+      !resendWppModalTurno;
+
+    const canSyncOpenDetails =
+      isDetailsOpen &&
+      !isEditing &&
+      !unsavedConfirmModal &&
+      !cancelModalTurno &&
+      !resendEmailModalTurno &&
+      !resendWppModalTurno;
+
+    const runSync = () => {
+      if (typeof document === 'undefined' || document.visibilityState !== 'visible') return;
+      if (canSyncOpenDetails) {
+        syncOpenTurnoFromServer();
+      } else if (canSyncCalendar) {
         fetchAppointments(true);
       }
-    }, 45000);
+    };
 
-    return () => clearInterval(syncInterval);
-  }, [isDetailsOpen, isEditing, isNewOpen, isBlockModalOpen, cancelModalTurno, resendEmailModalTurno, resendWppModalTurno, fetchAppointments]);
+    const intervalMs = canSyncOpenDetails ? 6000 : 12000;
+    const syncInterval = setInterval(runSync, intervalMs);
+
+    const handleFocusOrVisible = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        runSync();
+      }
+    };
+    window.addEventListener('focus', handleFocusOrVisible);
+    document.addEventListener('visibilitychange', handleFocusOrVisible);
+
+    return () => {
+      clearInterval(syncInterval);
+      window.removeEventListener('focus', handleFocusOrVisible);
+      document.removeEventListener('visibilitychange', handleFocusOrVisible);
+    };
+  }, [isDetailsOpen, isEditing, isNewOpen, isBlockModalOpen, cancelModalTurno, resendEmailModalTurno, resendWppModalTurno, unsavedConfirmModal, fetchAppointments, syncOpenTurnoFromServer]);
 
   // Congelamiento seguro del scroll en iPhone/WebKit al abrir cualquier modal
   // Previene el congelamiento de touch events y evita el ciclo destructivo de position:fixed entre sub-modales
@@ -3362,6 +3503,8 @@ export default function AgendaPage() {
         (editTurno.notasGonzalo || '').trim() !== (editTurno.initialNotasGonzalo || '').trim();
       const obsEditChanged = editTurno.observaciones !== undefined &&
         (editTurno.observaciones || '').trim() !== (editTurno.initialObservaciones || '').trim();
+      const turnoObsEditChanged = editTurno.turnoObservaciones !== undefined &&
+        (editTurno.turnoObservaciones || '').trim() !== (editTurno.initialTurnoObservaciones || '').trim();
       const freqEditChanged = editTurno.frecuencia !== undefined &&
         Number(editTurno.frecuencia) !== Number(editTurno.initialFrecuencia || 4);
 
@@ -3383,7 +3526,7 @@ export default function AgendaPage() {
           bonificacion: Number(editTurno.bonificacion || 0),
           descuentoTipo: editTurno.descuentoTipo,
           descuentoValor: Number(editTurno.descuentoValor || 0),
-          observaciones: editTurno.turnoObservaciones !== undefined ? editTurno.turnoObservaciones : (selectedTurno.observaciones || ''),
+          ...(turnoObsEditChanged ? { observaciones: editTurno.turnoObservaciones } : {}),
           ...(obsEditChanged ? { clientObservaciones: editTurno.observaciones, forceClearObservaciones: editTurno.observaciones === '' } : {}),
           ...(notasEditChanged ? { notasGonzalo: editTurno.notasGonzalo } : {}),
           ...(freqEditChanged ? { frecuencia: editTurno.frecuencia } : {}),
@@ -3411,8 +3554,10 @@ export default function AgendaPage() {
         if (freqEditChanged) {
           setTempClientFrecuencia(editTurno.frecuencia);
         }
-        if (editTurno.turnoObservaciones !== undefined) {
+        if (turnoObsEditChanged) {
           setTempTurnoObservaciones(updatedData?.observaciones ?? editTurno.turnoObservaciones);
+        } else if (updatedData?.observaciones !== undefined) {
+          setTempTurnoObservaciones(updatedData.observaciones || '');
         }
         setTempComisionUsuarioId(editTurno.comisionUsuarioId || '');
         setTempComisionPorcentaje(Number(editTurno.comisionPorcentaje || 0));
@@ -8292,24 +8437,42 @@ export default function AgendaPage() {
                         onClick={() => {
                           requestWithUnsavedGuard({
                             actionVerb: 'editar el turno',
-                            onProceed: ({ didSave }) => {
-                              const hasDiscount = (selectedTurno.bonificacion || 0) > 0;
-                              const { preselectedZoneIds, hasOtros, otrosTexto, otrosPrecio } = extractZoneSelection(selectedTurno.zonas, zones);
-                              const dynPrices = getUpdatedTurnoPrices(selectedTurno);
-                              const dbInitialObs = (didSave ? (tempClientObservaciones || '') : (selectedTurno.cliente?.observaciones || '')).trim();
-                              const dbInitialNotas = (didSave ? (tempClientNotasGonzalo || '') : getBaselineNotasGonzalo(selectedTurno)).trim();
-                              const dbInitialTurnoObs = (didSave ? (tempTurnoObservaciones || '') : (selectedTurno.observaciones || '')).trim();
-                              const dbInitialFreq = didSave ? (tempClientFrecuencia || 4) : (selectedTurno.cliente?.frecuencia || 4);
-                              const resolvedMetodo = didSave ? (tempMetodoPago || 'TRANSFERENCIA') : (selectedTurno.metodoPago || 'TRANSFERENCIA');
-                              const resolvedOperador = didSave ? (tempOperadorId || '') : (selectedTurno.operadorId || '');
-                              const resolvedComUser = didSave ? (tempComisionUsuarioId || '') : (selectedTurno.comisionUsuarioId || '');
-                              const resolvedComPct = didSave ? Number(tempComisionPorcentaje || 0) : (selectedTurno.comisionPorcentaje !== undefined && selectedTurno.comisionPorcentaje !== null ? selectedTurno.comisionPorcentaje : 0);
-                              const resolvedComGest = didSave ? (tempComisionGestion || '') : (selectedTurno.comisionGestion || '');
+                            onProceed: async ({ didSave }) => {
+                              let baseTurno = selectedTurno;
+                              try {
+                                const freshRes = await fetch(`/api/admin/turnos/${selectedTurno.id}?_t=${Date.now()}`, {
+                                  credentials: 'include',
+                                  cache: 'no-store'
+                                });
+                                if (freshRes.ok) {
+                                  const freshData = await freshRes.json().catch(() => null);
+                                  if (freshData && !freshData.error) {
+                                    baseTurno = freshData;
+                                    selectedTurnoRef.current = freshData;
+                                    setSelectedTurno(freshData);
+                                  }
+                                }
+                              } catch (_) {}
+
+                              const hasDiscount = (baseTurno.bonificacion || 0) > 0;
+                              const { preselectedZoneIds, hasOtros, otrosTexto, otrosPrecio } = extractZoneSelection(baseTurno.zonas, zones);
+                              const dynPrices = getUpdatedTurnoPrices(baseTurno);
+                              const dbInitialObs = (baseTurno.cliente?.observaciones ?? (didSave ? (tempClientObservaciones || '') : '')).trim();
+                              const dbInitialNotas = getBaselineNotasGonzalo(baseTurno).trim();
+                              const dbInitialTurnoObs = (baseTurno.observaciones || '').trim();
+                              const dbInitialFreq = baseTurno.cliente?.frecuencia || (didSave ? (tempClientFrecuencia || 4) : 4);
+                              const resolvedMetodo = baseTurno.metodoPago || (didSave ? (tempMetodoPago || 'TRANSFERENCIA') : 'TRANSFERENCIA');
+                              const resolvedOperador = baseTurno.operadorId || (didSave ? (tempOperadorId || '') : '');
+                              const resolvedComUser = baseTurno.comisionUsuarioId || (didSave ? (tempComisionUsuarioId || '') : '');
+                              const resolvedComPct = baseTurno.comisionPorcentaje !== undefined && baseTurno.comisionPorcentaje !== null
+                                ? baseTurno.comisionPorcentaje
+                                : (didSave ? Number(tempComisionPorcentaje || 0) : 0);
+                              const resolvedComGest = baseTurno.comisionGestion || (didSave ? (tempComisionGestion || '') : '');
 
                               setEditTurno({
                                 isInitialEdit: true,
-                                initialValorTotal: Number(dynPrices.valorTotal || selectedTurno.valorTotal || 0),
-                                initialValorSeña: Number(selectedTurno.valorSeña || 0),
+                                initialValorTotal: Number(dynPrices.valorTotal || baseTurno.valorTotal || 0),
+                                initialValorSeña: Number(baseTurno.valorSeña || 0),
                                 initialZoneIds: [...preselectedZoneIds],
                                 initialHasOtros: Boolean(hasOtros),
                                 initialOtrosTexto: (otrosTexto || '').trim(),
@@ -8318,21 +8481,21 @@ export default function AgendaPage() {
                                 initialNotasGonzalo: dbInitialNotas,
                                 initialTurnoObservaciones: dbInitialTurnoObs,
                                 initialFrecuencia: dbInitialFreq,
-                                fechaStr: typeof selectedTurno.fecha === 'string' ? selectedTurno.fecha.split('T')[0] : toYYYYMMDD(selectedTurno.fecha),
-                                horaInicio: selectedTurno.horaInicio,
-                                horaFin: selectedTurno.horaFin,
-                                estado: selectedTurno.estado,
+                                fechaStr: typeof baseTurno.fecha === 'string' ? baseTurno.fecha.split('T')[0] : toYYYYMMDD(baseTurno.fecha),
+                                horaInicio: baseTurno.horaInicio,
+                                horaFin: baseTurno.horaFin,
+                                estado: baseTurno.estado,
                                 metodoPago: resolvedMetodo,
                                 valorTotal: dynPrices.valorTotal,
-                                valorSeña: selectedTurno.valorSeña,
+                                valorSeña: baseTurno.valorSeña,
                                 manualTotalOverride: undefined,
-                                manualSeñaOverride: selectedTurno.valorSeña !== undefined ? Number(selectedTurno.valorSeña) : undefined,
-                                descuentoTipo: selectedTurno.descuentoTipo || (hasDiscount ? 'PESOS' : 'NINGUNO'),
-                                descuentoValor: selectedTurno.descuentoValor !== undefined && selectedTurno.descuentoValor !== null && selectedTurno.descuentoValor !== '' ? selectedTurno.descuentoValor : (hasDiscount ? dynPrices.bonificacion : ''),
+                                manualSeñaOverride: baseTurno.valorSeña !== undefined ? Number(baseTurno.valorSeña) : undefined,
+                                descuentoTipo: baseTurno.descuentoTipo || (hasDiscount ? 'PESOS' : 'NINGUNO'),
+                                descuentoValor: baseTurno.descuentoValor !== undefined && baseTurno.descuentoValor !== null && baseTurno.descuentoValor !== '' ? baseTurno.descuentoValor : (hasDiscount ? dynPrices.bonificacion : ''),
                                 bonificacion: dynPrices.bonificacion,
                                 autoTotal: dynPrices.valorTotal,
                                 autoTotalZonas: dynPrices.valorOriginal,
-                                autoSeña: selectedTurno.valorSeña,
+                                autoSeña: baseTurno.valorSeña,
                                 selectedZoneIds: preselectedZoneIds,
                                 observaciones: dbInitialObs,
                                 notasGonzalo: dbInitialNotas,

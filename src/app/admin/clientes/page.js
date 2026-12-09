@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef, Suspense } from 'react';
+import { useState, useEffect, useRef, useCallback, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import styles from './clientes.module.css';
 import agendaStyles from '../agenda/agenda.module.css';
@@ -746,73 +746,77 @@ function ClientesPageContent() {
   const viewParam = searchParams.get('view');
   const turnoIdParam = searchParams.get('turnoId');
 
+  // Helper para mapear respuesta de cliente desde API al formato canónico de editNotes
+  const mapClientToEditNotes = useCallback((data) => {
+    const fullName = data.nombreCompleto || '';
+    const spaceIndex = fullName.indexOf(' ');
+    const nombre = spaceIndex !== -1 ? fullName.substring(0, spaceIndex) : fullName;
+    const apellido = spaceIndex !== -1 ? fullName.substring(spaceIndex + 1) : '';
+    const { countryCode, number, customCode } = parsePhoneCountryAndNumber(data.whatsapp || '');
+
+    let initialFechaPrimer = '';
+    if (data.fechaPrimerTurno) {
+      try {
+        initialFechaPrimer = new Date(data.fechaPrimerTurno).toISOString().split('T')[0];
+      } catch {
+        initialFechaPrimer = '';
+      }
+    } else if (data.turnos && data.turnos.length > 0) {
+      const sorted = [...data.turnos].sort((a, b) => new Date(a.fecha) - new Date(b.fecha));
+      if (sorted[0]?.fecha) {
+        try {
+          initialFechaPrimer = new Date(sorted[0].fecha).toISOString().split('T')[0];
+        } catch {
+          initialFechaPrimer = '';
+        }
+      }
+    } else if (data.fechaAlta) {
+      try {
+        initialFechaPrimer = new Date(data.fechaAlta).toISOString().split('T')[0];
+      } catch {
+        initialFechaPrimer = '';
+      }
+    }
+
+    return {
+      nombre,
+      apellido,
+      nombreCompleto: fullName,
+      whatsapp: number,
+      whatsappCountry: countryCode,
+      whatsappCustomCode: customCode,
+      email: data.email || '',
+      dni: data.dni || '',
+      canalAdquisicion: data.canalAdquisicion || 'ORGANICO',
+      frecuencia: data.frecuencia,
+      fechaPrimerTurno: initialFechaPrimer,
+      fechaNacimiento: data.fechaNacimiento ? new Date(data.fechaNacimiento).toISOString().split('T')[0] : '',
+      sesionesPrevias: data.sesionesPrevias !== undefined && data.sesionesPrevias !== null ? data.sesionesPrevias : 0,
+      observaciones: data.observaciones || '',
+      notasGonzalo: data.notasGonzalo || '',
+      enviarNotificaciones: data.enviarNotificaciones !== false,
+      bloqueado: Boolean(data.bloqueado),
+      recibioResena: Boolean(data.recibioResena),
+      permitirReprogramacionCorta: Boolean(data.permitirReprogramacionCorta),
+      excepcionSena: Boolean(data.excepcionSena),
+      excepcionSenaFecha: data.excepcionSenaFecha || null,
+      notifWhatsapp: data.notifWhatsapp !== false,
+      notifEmail: data.notifEmail !== false,
+      notifAltaTurno: data.notifAltaTurno !== false,
+      notifCancelacion: data.notifCancelacion !== false,
+      notifReprogramacion: data.notifReprogramacion !== false,
+      notifMantenimiento: data.notifMantenimiento !== false
+    };
+  }, []);
+
   // Fetch individual profile details
   const loadClientData = (clientId) => {
-    fetch(`/api/admin/clientes/${clientId}`)
+    fetch(`/api/admin/clientes/${clientId}?_t=${Date.now()}`, { cache: 'no-store', credentials: 'include' })
       .then(res => res.json())
       .then(data => {
         if (data && !data.error) {
-          const fullName = data.nombreCompleto || '';
-          const spaceIndex = fullName.indexOf(' ');
-          const nombre = spaceIndex !== -1 ? fullName.substring(0, spaceIndex) : fullName;
-          const apellido = spaceIndex !== -1 ? fullName.substring(spaceIndex + 1) : '';
-
-          const { countryCode, number, customCode } = parsePhoneCountryAndNumber(data.whatsapp || '');
-
-          let initialFechaPrimer = '';
-          if (data.fechaPrimerTurno) {
-            try {
-              initialFechaPrimer = new Date(data.fechaPrimerTurno).toISOString().split('T')[0];
-            } catch {
-              initialFechaPrimer = '';
-            }
-          } else if (data.turnos && data.turnos.length > 0) {
-            const sorted = [...data.turnos].sort((a, b) => new Date(a.fecha) - new Date(b.fecha));
-            if (sorted[0]?.fecha) {
-              try {
-                initialFechaPrimer = new Date(sorted[0].fecha).toISOString().split('T')[0];
-              } catch {
-                initialFechaPrimer = '';
-              }
-            }
-          } else if (data.fechaAlta) {
-            try {
-              initialFechaPrimer = new Date(data.fechaAlta).toISOString().split('T')[0];
-            } catch {
-              initialFechaPrimer = '';
-            }
-          }
-
           setSelectedClient(data);
-          const loadedNotes = {
-            nombre,
-            apellido,
-            nombreCompleto: fullName,
-            whatsapp: number,
-            whatsappCountry: countryCode,
-            whatsappCustomCode: customCode,
-            email: data.email || '',
-            dni: data.dni || '',
-            canalAdquisicion: data.canalAdquisicion || 'ORGANICO',
-            frecuencia: data.frecuencia,
-            fechaPrimerTurno: initialFechaPrimer,
-            fechaNacimiento: data.fechaNacimiento ? new Date(data.fechaNacimiento).toISOString().split('T')[0] : '',
-            sesionesPrevias: data.sesionesPrevias !== undefined && data.sesionesPrevias !== null ? data.sesionesPrevias : 0,
-            observaciones: data.observaciones || '',
-            notasGonzalo: data.notasGonzalo || '',
-            enviarNotificaciones: data.enviarNotificaciones !== false,
-            bloqueado: Boolean(data.bloqueado),
-            recibioResena: Boolean(data.recibioResena),
-            permitirReprogramacionCorta: Boolean(data.permitirReprogramacionCorta),
-            excepcionSena: Boolean(data.excepcionSena),
-            excepcionSenaFecha: data.excepcionSenaFecha || null,
-            notifWhatsapp: data.notifWhatsapp !== false,
-            notifEmail: data.notifEmail !== false,
-            notifAltaTurno: data.notifAltaTurno !== false,
-            notifCancelacion: data.notifCancelacion !== false,
-            notifReprogramacion: data.notifReprogramacion !== false,
-            notifMantenimiento: data.notifMantenimiento !== false
-          };
+          const loadedNotes = mapClientToEditNotes(data);
           setEditNotes(loadedNotes);
           initialEditNotesRef.current = JSON.stringify(loadedNotes);
           setActiveTab('history');
@@ -821,6 +825,54 @@ function ClientesPageContent() {
       })
       .catch(err => console.error('Error fetching client profile:', err));
   };
+
+  // Sincronización en vivo multi-dispositivo (Box <-> Recepción) cuando la ficha del cliente está abierta (D-202)
+  useEffect(() => {
+    if (!isProfileOpen || !selectedClient?.id || isSavingNotes) return;
+    const activeId = selectedClient.id;
+
+    const syncClientProfile = async () => {
+      if (typeof document === 'undefined' || document.visibilityState !== 'visible' || isSavingNotes) return;
+      try {
+        const res = await fetch(`/api/admin/clientes/${activeId}?_t=${Date.now()}`, { cache: 'no-store', credentials: 'include' });
+        if (!res.ok) return;
+        const fresh = await res.json().catch(() => null);
+        if (!fresh || fresh.error || fresh.id !== activeId || isSavingNotes) return;
+
+        setSelectedClient(prev => (prev && prev.id === fresh.id ? fresh : prev));
+        const freshNotes = mapClientToEditNotes(fresh);
+        let oldBase = {};
+        try { oldBase = initialEditNotesRef.current ? JSON.parse(initialEditNotesRef.current) : {}; } catch { oldBase = {}; }
+
+        setEditNotes(curr => {
+          const merged = { ...curr };
+          const nextBase = { ...oldBase };
+          for (const k of Object.keys(freshNotes)) {
+            const wasClean = String(curr[k] ?? '') === String(oldBase[k] ?? '');
+            nextBase[k] = freshNotes[k];
+            if (wasClean) {
+              merged[k] = freshNotes[k];
+            }
+          }
+          initialEditNotesRef.current = JSON.stringify(nextBase);
+          return merged;
+        });
+      } catch (_) {}
+    };
+
+    const interval = setInterval(syncClientProfile, 10000);
+    const handleFocus = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') syncClientProfile();
+    };
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleFocus);
+
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleFocus);
+    };
+  }, [isProfileOpen, selectedClient?.id, isSavingNotes, mapClientToEditNotes]);
 
   // Trigger search profile when query param 'id' is present
   useEffect(() => {
@@ -1189,20 +1241,44 @@ function ClientesPageContent() {
     try {
       const fullPhone = buildFullPhone(editNotes.whatsappCountry, editNotes.whatsappCustomCode, editNotes.whatsapp);
       const cleanDni = editNotes.dni ? String(editNotes.dni).replace(/\D/g, '').trim() : null;
-      const payload = {
-        ...editNotes,
-        dni: cleanDni,
-        whatsapp: fullPhone,
-        nombreCompleto: `${editNotes.nombre.trim()} ${editNotes.apellido.trim()}`.trim(),
-        fechaPrimerTurno: editNotes.fechaPrimerTurno || null,
-        fechaNacimiento: editNotes.fechaNacimiento || null,
-        sesionesPrevias: Number(editNotes.sesionesPrevias) || 0
-      };
-      // Guard D-199: NO enviar notasGonzalo si no fue modificado en esta sesión (evita pisar potencias nuevas guardadas desde otro dispositivo)
-      const currentNotasTrim = (editNotes.notasGonzalo || '').trim();
-      const loadedNotasTrim = (selectedClient.notasGonzalo || '').trim();
-      if (currentNotasTrim === loadedNotasTrim) {
-        delete payload.notasGonzalo;
+      const fullNombre = `${editNotes.nombre.trim()} ${editNotes.apellido.trim()}`.trim();
+
+      // Diff-only payload (D-202): enviar ÚNICAMENTE los campos realmente modificados en esta sesión,
+      // para que Recepción y Box jamás se pisen entre sí al guardar campos distintos del mismo cliente.
+      let baseNotes = {};
+      try { baseNotes = initialEditNotesRef.current ? JSON.parse(initialEditNotesRef.current) : {}; } catch { baseNotes = {}; }
+      const baseFullPhone = buildFullPhone(baseNotes.whatsappCountry || '54', baseNotes.whatsappCustomCode || '', baseNotes.whatsapp || '');
+      const baseCleanDni = baseNotes.dni ? String(baseNotes.dni).replace(/\D/g, '').trim() : null;
+      const baseFullNombre = `${(baseNotes.nombre || '').trim()} ${(baseNotes.apellido || '').trim()}`.trim();
+
+      const payload = {};
+      if (fullNombre && fullNombre !== baseFullNombre) payload.nombreCompleto = fullNombre;
+      if (fullPhone !== baseFullPhone) payload.whatsapp = fullPhone;
+      if ((editNotes.email || '').trim() !== (baseNotes.email || '').trim()) payload.email = (editNotes.email || '').trim();
+      if ((cleanDni || '') !== (baseCleanDni || '')) payload.dni = cleanDni;
+      if (editNotes.canalAdquisicion !== baseNotes.canalAdquisicion) payload.canalAdquisicion = editNotes.canalAdquisicion;
+      if (Number(editNotes.frecuencia || 4) !== Number(baseNotes.frecuencia || 4)) payload.frecuencia = Number(editNotes.frecuencia || 4);
+      if ((editNotes.fechaPrimerTurno || '') !== (baseNotes.fechaPrimerTurno || '')) payload.fechaPrimerTurno = editNotes.fechaPrimerTurno || null;
+      if ((editNotes.fechaNacimiento || '') !== (baseNotes.fechaNacimiento || '')) payload.fechaNacimiento = editNotes.fechaNacimiento || null;
+      if (Number(editNotes.sesionesPrevias || 0) !== Number(baseNotes.sesionesPrevias || 0)) payload.sesionesPrevias = Number(editNotes.sesionesPrevias) || 0;
+      if ((editNotes.observaciones || '') !== (baseNotes.observaciones || '')) payload.observaciones = editNotes.observaciones;
+      if ((editNotes.notasGonzalo || '').trim() !== (baseNotes.notasGonzalo || '').trim()) payload.notasGonzalo = editNotes.notasGonzalo;
+
+      const boolKeys = [
+        'enviarNotificaciones', 'bloqueado', 'recibioResena', 'permitirReprogramacionCorta',
+        'excepcionSena', 'notifWhatsapp', 'notifEmail', 'notifAltaTurno',
+        'notifCancelacion', 'notifReprogramacion', 'notifMantenimiento'
+      ];
+      for (const bk of boolKeys) {
+        if (Boolean(editNotes[bk]) !== Boolean(baseNotes[bk])) {
+          payload[bk] = Boolean(editNotes[bk]);
+        }
+      }
+
+      if (Object.keys(payload).length === 0) {
+        showToast('No hay cambios pendientes para guardar.');
+        setIsSavingNotes(false);
+        return true;
       }
       const res = await fetch(`/api/admin/clientes/${selectedClient.id}`, {
         method: 'PUT',

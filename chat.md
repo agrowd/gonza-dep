@@ -2706,3 +2706,25 @@
 ### Hardening Total de Guardado (`D-201`) + Evidencia Forense Nginx:
 - **Prueba irrefutable en `/var/log/nginx/access.log*`**: para los turnos de diciembre sin backup (*Fernando Gimenez*, *Mauro Benemio*, *Guido Cambareri*, *Lautaro Cocca*), se constató al segundo que el iPhone de Gonzalo enviaba `PUT 200` (subiendo bytes, ej. `798 -> 823 bytes`) y el Android de Recepción enviaba `PUT 200` segundos/minutos después devolviendo los bytes anteriores (`823 -> 812 bytes`, en el caso de *Fernando Gimenez* a los **18 segundos**).
 - **Cierre del 100% de campos en `agenda/page.js` y `clientes/page.js`**: `Box`, `Operador` y `Método de Pago` ahora también tienen botones `💾 Guardar` y entran en `⚠️ Tenés cambios sin guardar`; `Cumpleaños` detecta selecciones incompletas; `✏️ Editar Turno` pasa por `requestWithUnsavedGuard`; las 3 cajas de texto muestran `✓ Guardado` / `⚠️ Cambios sin guardar`; y se agregó protección `beforeunload` al recargar/cerrar pestaña.
+
+
+---
+
+## Sesión 08/12/2026 (22:32 hs) — Verificación de Backups en Google Drive y Plan para los 66 Casos
+- **Usuario**: *"que hacemos con los 66 que se perdio? como se lo digo? no hay forma de recuperarlo? tampoco con el backup de google drive?"*
+- **Verificación en Google Drive (`gdrive:AgendaBackups/`)**:
+  - Se inspeccionó `/etc/cron.d/agenda-backup` y `/srv/gonzalo-dep/scripts/daily_backup.sh`: el backup de Google Drive sube exactamente el mismo archivo nocturno de las `03:00 UTC` (`00:00 hs` Argentina).
+  - Además de los 30 backups activos en `gdrive:AgendaBackups/` (`09/11` al `08/12`), se descargaron y escanearon los **6 backups de principios de noviembre que estaban en la Papelera de Google Drive** (`--drive-trashed-only`, incluyendo `agenda_db_20261104_181403.sql.gz` de las 15:14 Arg). Resultado: `0` coincidencias de formato nuevo (`L... F... E...`), confirmando que en esos 66 casos la pestaña abierta en Recepción sobrescribió el dato el mismo día antes del backup nocturno.
+- **Análisis clínico de los 66 casos (`analyze_66_mitigation.mjs`)**:
+  - **No están en blanco**: conservan su potencia de la máquina anterior (`120,40,5`, `120,33,6`, `118,22,5`, etc.) y sus observaciones clínicas (salvo *Pablo Zincarini*, cuyo valor anterior `120,28,7 / Tira 120,22,5` sí está en backup y se puede restaurar).
+  - **2** ya finalizaron tratamiento (*Cristian Pantano*, *Mariano Ramirez*) y **4** no tienen turno futuro agendado; los **60** restantes vienen repartidos a razón de **0 mañana miércoles `09/12`**, **2 el jueves `10/12`** y **3 el viernes `11/12`**.
+  - Con los **80 pares reales `Máquina Vieja → Máquina Nueva (KM Titanium)`** cargados por el propio Gonzalo en los demás pacientes, se puede armar en minutos una **Tabla de Equivalencias Oficial de Gonzalo + Hoja de Ruta por fecha** para esos pacientes, además de activar backups cada 1–2 horas en horario laboral (`14:00 a 22:00 hs`) para blindaje extra.
+
+
+---
+
+## Sesión 08/12/2026 (22:46 hs) — D-202: Sincronización Multi-Dispositivo en Vivo Box ↔ Recepción
+- **Consulta de Gonzalo (captura WhatsApp 22:33 hs)**: *"Espera a ver, es correcto, el operador utiliza desde el box para registrar cambios de potencia y anotaciones y guarda y desde recepcion cobra y agenda turno para mismo cliente. Es correcto que podia haber 2 sesiones abiertas al mismo tiempo y eso es normal trabajar asi. Vamos a seguir trabajando de esa manera porque son operaciones diferentes. Ya no se van a pisar ni ver distinta información?"*
+- **Auditoría y Blindaje Adicional (`D-202`)**:
+  - Se detectó que mientras la ficha estaba abierta (`isDetailsOpen === true`), el polling se pausaba, por lo que si Recepción y Box tenían abierta la misma ficha simultáneamente, no veían los cambios del otro hasta cerrar y reabrir. Además, en `✏️ Editar Turno` (`turnoObservaciones`) y en `/admin/clientes` (`handleSaveNotes`) aún se enviaban campos no modificados junto al payload.
+  - Se implementó `syncOpenTurnoFromServer` cada **6 segundos** y al enfocar/desbloquear pantalla (`focus` / `visibilitychange`) incluso con la ficha abierta (actualizando en vivo estado, siguiente turno, cobros, potencias y notas en los campos que el usuario local no esté tipeando), polling de calendario cada **12 segundos**, y guardados estrictamente **diff-only** en `agenda/page.js` y `clientes/page.js`.
