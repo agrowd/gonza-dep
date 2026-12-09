@@ -526,6 +526,14 @@ export default function AgendaPage() {
   const [initialClientFechaNacimiento, setInitialClientFechaNacimiento] = useState('');
   const [tempClientBdayDay, setTempClientBdayDay] = useState('');
   const [tempClientBdayMonth, setTempClientBdayMonth] = useState('');
+  const [initialClientBdayDay, setInitialClientBdayDay] = useState('');
+  const [initialClientBdayMonth, setInitialClientBdayMonth] = useState('');
+  const [tempBoxId, setTempBoxId] = useState('');
+  const [tempOperadorId, setTempOperadorId] = useState('');
+  const [tempMetodoPago, setTempMetodoPago] = useState('TRANSFERENCIA');
+  const [savingBox, setSavingBox] = useState(false);
+  const [savingOperador, setSavingOperador] = useState(false);
+  const [savingMetodoPago, setSavingMetodoPago] = useState(false);
   const [tempClientSesionesTotal, setTempClientSesionesTotal] = useState(0);
   const [tempClientSesionesPrevias, setTempClientSesionesPrevias] = useState(0);
   const tempClientFechaPrimerTurnoRef = useRef('');
@@ -1273,6 +1281,9 @@ export default function AgendaPage() {
         setTempClientFrecuencia(curr => (curr === oldFreq ? freshFreq : curr));
         setTempComisionUsuarioId(curr => (curr === (app.comisionUsuarioId || '') ? (fresh.comisionUsuarioId || '') : curr));
         setTempComisionGestion(curr => (curr === (app.comisionGestion || '') ? (fresh.comisionGestion || '') : curr));
+        setTempBoxId(curr => (curr === (app.boxId || app.box?.id || '') ? (fresh.boxId || fresh.box?.id || '') : curr));
+        setTempOperadorId(curr => (curr === (app.operadorId || '') ? (fresh.operadorId || '') : curr));
+        setTempMetodoPago(curr => (curr === (app.metodoPago || 'TRANSFERENCIA') ? (fresh.metodoPago || 'TRANSFERENCIA') : curr));
       })
       .catch(() => {});
   };
@@ -1287,6 +1298,9 @@ export default function AgendaPage() {
       initializedTurnoIdRef.current = selectedTurno.id;
 
       setTempTurnoObservaciones(selectedTurno.observaciones || '');
+      setTempBoxId(selectedTurno.boxId || selectedTurno.box?.id || '');
+      setTempOperadorId(selectedTurno.operadorId || '');
+      setTempMetodoPago(selectedTurno.metodoPago || 'TRANSFERENCIA');
       setTempComisionUsuarioId(selectedTurno.comisionUsuarioId || '');
       setTempComisionPorcentaje(
         selectedTurno.comisionPorcentaje !== undefined && selectedTurno.comisionPorcentaje !== null
@@ -1389,6 +1403,8 @@ export default function AgendaPage() {
         setInitialClientFechaNacimiento(initialBday);
         setTempClientBdayDay(initialDay);
         setTempClientBdayMonth(initialMonth);
+        setInitialClientBdayDay(initialDay);
+        setInitialClientBdayMonth(initialMonth);
       } else {
         setTempClientObservaciones('');
         setTempClientFrecuencia(4);
@@ -1399,6 +1415,8 @@ export default function AgendaPage() {
         setInitialClientFechaNacimiento('');
         setTempClientBdayDay('');
         setTempClientBdayMonth('');
+        setInitialClientBdayDay('');
+        setInitialClientBdayMonth('');
         tempClientFechaPrimerTurnoRef.current = '';
         setTempClientSesionesTotal(0);
         setTempClientSesionesPrevias(0);
@@ -1436,6 +1454,11 @@ export default function AgendaPage() {
       setInitialClientFechaNacimiento('');
       setTempClientBdayDay('');
       setTempClientBdayMonth('');
+      setInitialClientBdayDay('');
+      setInitialClientBdayMonth('');
+      setTempBoxId('');
+      setTempOperadorId('');
+      setTempMetodoPago('TRANSFERENCIA');
       tempClientFechaPrimerTurnoRef.current = '';
       setTempClientSesionesTotal(0);
       setTempClientSesionesPrevias(0);
@@ -1721,6 +1744,12 @@ export default function AgendaPage() {
         ? safeOverrides.fechaNacimiento
         : (tempClientFechaNacimiento || null);
 
+      const bdayIncomplete = (Boolean(tempClientBdayDay) !== Boolean(tempClientBdayMonth)) && safeOverrides.fechaNacimiento === undefined;
+      if ((section === 'fechaSesiones' || section === 'all') && bdayIncomplete) {
+        showToast('Para guardar el cumpleaños seleccioná tanto el Día como el Mes (o borrá ambos).', 'error');
+        return false;
+      }
+
       const obsChanged = (targetObs || '') !== (selectedTurno.cliente?.observaciones || '');
       const freqChanged = Number(targetFreq || 4) !== Number(selectedTurno.cliente?.frecuencia || 4);
       const fechaPrimerChanged = (targetFechaPrimer || '') !== (initialClientFechaPrimerTurno || '');
@@ -1787,6 +1816,8 @@ export default function AgendaPage() {
         if (shouldSendBday) {
           setTempClientFechaNacimiento(targetFechaNacimiento || '');
           setInitialClientFechaNacimiento(targetFechaNacimiento || '');
+          setInitialClientBdayDay(tempClientBdayDay || '');
+          setInitialClientBdayMonth(tempClientBdayMonth || '');
         }
 
         setSelectedTurno(prev => {
@@ -1885,6 +1916,148 @@ export default function AgendaPage() {
     }
   };
 
+  const handleSaveBoxTurno = async (silent = false) => {
+    if (!selectedTurno?.id) return false;
+    const isSilent = silent === true;
+    setSavingBox(true);
+    try {
+      const newBoxId = tempBoxId || null;
+      const res = await fetch(`/api/admin/turnos/${selectedTurno.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ boxId: newBoxId })
+      });
+      if (res.ok) {
+        const updated = await res.json().catch(() => null);
+        const resolvedBox = updated?.box || boxes.find(b => b.id === newBoxId) || null;
+        setSelectedTurno(prev => (prev && prev.id === selectedTurno.id ? { ...prev, boxId: newBoxId, box: resolvedBox } : prev));
+        setTempBoxId(newBoxId || '');
+        if (!isSilent) showToast(`Box guardado: ${resolvedBox?.nombre || 'Box Principal'}`);
+        fetchAppointments(true);
+        return true;
+      } else if (res.status === 401) {
+        pendingSaveActionRef.current = async () => { await handleSaveBoxTurno(false); };
+        setShowReauthModal(true);
+        showToast('⚠️ Sesión pausada por inactividad. Ingresá tu clave para guardar.', 'info');
+        return false;
+      } else {
+        const err = await res.json().catch(() => ({}));
+        showToast(err.error || 'Error al guardar el Box.', 'error');
+        return false;
+      }
+    } catch (err) {
+      console.error('Error saving box:', err);
+      showToast('Error de red al guardar el Box.', 'error');
+      return false;
+    } finally {
+      setSavingBox(false);
+    }
+  };
+
+  const handleSaveOperadorTurno = async (silent = false) => {
+    if (!selectedTurno?.id) return false;
+    const isSilent = silent === true;
+    setSavingOperador(true);
+    try {
+      const newOpId = tempOperadorId || null;
+      const chosenOp = operadores.find(op => op.id === newOpId);
+      const payload = { operadorId: newOpId };
+      if (chosenOp?.boxPredeterminadoId) {
+        payload.boxId = chosenOp.boxPredeterminadoId;
+      }
+      const res = await fetch(`/api/admin/turnos/${selectedTurno.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify(payload)
+      });
+      if (res.ok) {
+        const updated = await res.json().catch(() => null);
+        const resolvedOp = updated?.operador || chosenOp || null;
+        setSelectedTurno(prev => (prev && prev.id === selectedTurno.id ? {
+          ...prev,
+          operadorId: newOpId,
+          operador: resolvedOp,
+          ...(chosenOp?.boxPredeterminadoId ? {
+            boxId: chosenOp.boxPredeterminadoId,
+            box: boxes.find(b => b.id === chosenOp.boxPredeterminadoId) || prev.box
+          } : {})
+        } : prev));
+        setTempOperadorId(newOpId || '');
+        if (chosenOp?.boxPredeterminadoId) setTempBoxId(chosenOp.boxPredeterminadoId);
+        if (!isSilent) showToast(`Operador guardado: ${resolvedOp?.nombre || 'Gonzalo'}${chosenOp?.boxPredeterminadoId ? ' (Box actualizado)' : ''}`);
+        fetchAppointments(true);
+        return true;
+      } else if (res.status === 401) {
+        pendingSaveActionRef.current = async () => { await handleSaveOperadorTurno(false); };
+        setShowReauthModal(true);
+        showToast('⚠️ Sesión pausada por inactividad. Ingresá tu clave para guardar.', 'info');
+        return false;
+      } else {
+        const err = await res.json().catch(() => ({}));
+        showToast(err.error || 'Error al guardar el operador.', 'error');
+        return false;
+      }
+    } catch (err) {
+      console.error('Error saving operador:', err);
+      showToast('Error de red al guardar el operador.', 'error');
+      return false;
+    } finally {
+      setSavingOperador(false);
+    }
+  };
+
+  const handleSaveMetodoPago = async (silent = false) => {
+    if (!selectedTurno?.id) return false;
+    const isSilent = silent === true;
+    setSavingMetodoPago(true);
+    try {
+      const val = tempMetodoPago || 'TRANSFERENCIA';
+      const payload = { metodoPago: val };
+      if (val === 'AMBOS') {
+        payload.montoEfectivo = tempMontoEfectivo === '' || tempMontoEfectivo === null ? 0 : Number(tempMontoEfectivo);
+        payload.montoTransferencia = tempMontoTransferencia === '' || tempMontoTransferencia === null ? 0 : Number(tempMontoTransferencia);
+      }
+      const res = await fetch(`/api/admin/turnos/${selectedTurno.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify(payload)
+      });
+      if (res.ok) {
+        setSelectedTurno(prev => (prev && prev.id === selectedTurno.id ? {
+          ...prev,
+          metodoPago: val,
+          ...(val === 'AMBOS' ? { montoEfectivo: payload.montoEfectivo, montoTransferencia: payload.montoTransferencia } : {})
+        } : prev));
+        setTempMetodoPago(val);
+        if (val === 'AMBOS') {
+          setTempMontoEfectivo(payload.montoEfectivo);
+          setTempMontoTransferencia(payload.montoTransferencia);
+        }
+        if (!isSilent) showToast(`Método de pago guardado: ${val === 'TRANSFERENCIA' ? '🏦 Transferencia' : val === 'EFECTIVO' ? '💵 Efectivo' : '🔀 Ambos'}`);
+        fetchAppointments(true);
+        return true;
+      } else if (res.status === 401) {
+        pendingSaveActionRef.current = async () => { await handleSaveMetodoPago(false); };
+        setShowReauthModal(true);
+        showToast('⚠️ Sesión pausada por inactividad. Ingresá tu clave para guardar.', 'info');
+        return false;
+      } else {
+        const err = await res.json().catch(() => ({}));
+        showToast(err.error || 'Error al guardar el método de pago.', 'error');
+        return false;
+      }
+    } catch (err) {
+      console.error('Error saving metodoPago:', err);
+      showToast('Error de red al guardar el método de pago.', 'error');
+      return false;
+    } finally {
+      setSavingMetodoPago(false);
+    }
+  };
+
   const handleSaveSplitPago = async (silent = false) => {
     if (!selectedTurno) return false;
     const isSilent = silent === true;
@@ -1897,12 +2070,14 @@ export default function AgendaPage() {
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
         body: JSON.stringify({
+          metodoPago: 'AMBOS',
           montoEfectivo: ef,
           montoTransferencia: tr
         })
       });
       if (res.ok) {
-        setSelectedTurno(prev => prev ? { ...prev, montoEfectivo: ef, montoTransferencia: tr } : null);
+        setSelectedTurno(prev => prev ? { ...prev, metodoPago: 'AMBOS', montoEfectivo: ef, montoTransferencia: tr } : null);
+        setTempMetodoPago('AMBOS');
         setTempMontoEfectivo(ef);
         setTempMontoTransferencia(tr);
         if (!isSilent) showToast('Desglose Efectivo / Transferencia guardado.');
@@ -3242,6 +3417,8 @@ export default function AgendaPage() {
         setTempComisionUsuarioId(editTurno.comisionUsuarioId || '');
         setTempComisionPorcentaje(Number(editTurno.comisionPorcentaje || 0));
         setTempComisionGestion(editTurno.comisionUsuarioId ? (editTurno.comisionGestion || '') : '');
+        setTempMetodoPago(editTurno.metodoPago || 'TRANSFERENCIA');
+        if (editTurno.operadorId !== undefined) setTempOperadorId(editTurno.operadorId || '');
 
         setIsEditing(false);
         setIsDetailsOpen(true);
@@ -3826,6 +4003,12 @@ export default function AgendaPage() {
     }
 
     const changed = [];
+    if (currentUserRole === 'ADMIN') {
+      const baseBoxId = selectedTurno.boxId || selectedTurno.box?.id || '';
+      if ((tempBoxId || '') !== baseBoxId) changed.push('Box / Cabina');
+      const baseOpId = selectedTurno.operadorId || '';
+      if ((tempOperadorId || '') !== baseOpId) changed.push('Operador Asignado');
+    }
     if ((tempClientNotasGonzalo || '').trim() !== getBaselineNotasGonzalo(selectedTurno).trim()) {
       changed.push('Observaciones del Operador (Potencia)');
     }
@@ -3841,7 +4024,9 @@ export default function AgendaPage() {
     if (selectedTurno.cliente && currentUserRole !== 'OPERADOR') {
       const isFechaPrimerChanged = (tempClientFechaPrimerTurno || '') !== (initialClientFechaPrimerTurno || '');
       const isSesionesPreviasChanged = Number(tempClientSesionesPrevias || 0) !== Number(selectedTurno.cliente?.sesionesPrevias || 0);
-      const isBdayChanged = (tempClientFechaNacimiento || '') !== (initialClientFechaNacimiento || '');
+      const isBdayChanged = (tempClientFechaNacimiento || '') !== (initialClientFechaNacimiento || '') ||
+        (tempClientBdayDay || '') !== (initialClientBdayDay || '') ||
+        (tempClientBdayMonth || '') !== (initialClientBdayMonth || '');
       if (isFechaPrimerChanged || isSesionesPreviasChanged || isBdayChanged) {
         changed.push('Fecha 1° Turno / Sesiones / Cumpleaños');
       }
@@ -3854,7 +4039,11 @@ export default function AgendaPage() {
       changed.push('Turno Comisionable');
     }
     if (currentUserRole !== 'OPERADOR') {
-      if (selectedTurno.metodoPago === 'AMBOS') {
+      const baseMetodo = selectedTurno.metodoPago || 'TRANSFERENCIA';
+      if ((tempMetodoPago || 'TRANSFERENCIA') !== baseMetodo) {
+        changed.push('Método de Pago');
+      }
+      if ((tempMetodoPago || baseMetodo) === 'AMBOS') {
         const efDirty = String(tempMontoEfectivo ?? '') !== String(selectedTurno.montoEfectivo ?? '');
         const trDirty = String(tempMontoTransferencia ?? '') !== String(selectedTurno.montoTransferencia ?? '');
         if (efDirty || trDirty) changed.push('Desglose Efectivo / Transferencia');
@@ -3867,7 +4056,20 @@ export default function AgendaPage() {
 
   const checkHasUnsavedChanges = () => getUnsavedChangesList().length > 0;
 
-  // Guarda explícitamente SOLO las secciones que tienen cambios pendientes cuando el usuario elige "Guardar y salir/continuar" (D-199)
+  // Protección nativa del navegador al recargar/cerrar pestaña con cambios sin guardar (D-201)
+  useEffect(() => {
+    if (typeof window === 'undefined' || !isDetailsOpen) return;
+    const handleBeforeUnload = (e) => {
+      if (getUnsavedChangesList().length > 0) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  });
+
+  // Guarda explícitamente SOLO las secciones que tienen cambios pendientes cuando el usuario elige "Guardar y salir/continuar" (D-199 / D-201)
   const saveAllUnsavedDetails = async () => {
     if (!selectedTurno) return true;
     if (isEditing) {
@@ -3875,6 +4077,18 @@ export default function AgendaPage() {
     }
 
     let allOk = true;
+    if (currentUserRole === 'ADMIN') {
+      const baseBoxId = selectedTurno.boxId || selectedTurno.box?.id || '';
+      if ((tempBoxId || '') !== baseBoxId) {
+        const ok = await handleSaveBoxTurno(false);
+        if (!ok) allOk = false;
+      }
+      const baseOpId = selectedTurno.operadorId || '';
+      if ((tempOperadorId || '') !== baseOpId) {
+        const ok = await handleSaveOperadorTurno(false);
+        if (!ok) allOk = false;
+      }
+    }
     if ((tempClientNotasGonzalo || '').trim() !== getBaselineNotasGonzalo(selectedTurno).trim()) {
       const ok = await handleSaveNotasOperador(false);
       if (!ok) allOk = false;
@@ -3889,7 +4103,9 @@ export default function AgendaPage() {
         Number(tempClientFrecuencia || 4) !== Number(selectedTurno.cliente?.frecuencia || 4) ||
         (tempClientFechaPrimerTurno || '') !== (initialClientFechaPrimerTurno || '') ||
         Number(tempClientSesionesPrevias || 0) !== Number(selectedTurno.cliente?.sesionesPrevias || 0) ||
-        (tempClientFechaNacimiento || '') !== (initialClientFechaNacimiento || '');
+        (tempClientFechaNacimiento || '') !== (initialClientFechaNacimiento || '') ||
+        (tempClientBdayDay || '') !== (initialClientBdayDay || '') ||
+        (tempClientBdayMonth || '') !== (initialClientBdayMonth || '');
       if (clientFieldsDirty) {
         const ok = await handleSaveClientObservaciones(false, { section: 'all' });
         if (!ok) allOk = false;
@@ -3904,11 +4120,16 @@ export default function AgendaPage() {
       if (!ok) allOk = false;
     }
     if (currentUserRole !== 'OPERADOR') {
-      if (
-        selectedTurno.metodoPago === 'AMBOS' &&
-        (String(tempMontoEfectivo ?? '') !== String(selectedTurno.montoEfectivo ?? '') ||
-         String(tempMontoTransferencia ?? '') !== String(selectedTurno.montoTransferencia ?? ''))
-      ) {
+      const baseMetodo = selectedTurno.metodoPago || 'TRANSFERENCIA';
+      const metodoDirty = (tempMetodoPago || 'TRANSFERENCIA') !== baseMetodo;
+      const splitDirty = (tempMetodoPago || baseMetodo) === 'AMBOS' && (
+        String(tempMontoEfectivo ?? '') !== String(selectedTurno.montoEfectivo ?? '') ||
+        String(tempMontoTransferencia ?? '') !== String(selectedTurno.montoTransferencia ?? '')
+      );
+      if (metodoDirty) {
+        const ok = await handleSaveMetodoPago(false);
+        if (!ok) allOk = false;
+      } else if (splitDirty) {
         const ok = await handleSaveSplitPago(false);
         if (!ok) allOk = false;
       }
@@ -6448,55 +6669,41 @@ export default function AgendaPage() {
                         📦 Box / Cabina:
                       </label>
                       {currentUserRole === 'ADMIN' ? (
-                        <select
-                          value={selectedTurno.boxId || selectedTurno.box?.id || ''}
-                          onChange={async (e) => {
-                            const newBoxId = e.target.value || null;
-                            try {
-                              const res = await fetch(`/api/admin/turnos/${selectedTurno.id}`, {
-                                method: 'PUT',
-                                headers: { 'Content-Type': 'application/json' },
-                                credentials: 'include',
-                                body: JSON.stringify({ boxId: newBoxId })
-                              });
-                              if (res.ok) {
-                                const updated = await res.json();
-                                setSelectedTurno(prev => ({
-                                  ...prev,
-                                  boxId: newBoxId,
-                                  box: updated.box || boxes.find(b => b.id === newBoxId) || null
-                                }));
-                                const boxName = boxes.find(b => b.id === newBoxId)?.nombre || 'Box Principal';
-                                showToast(`Box asignado: ${boxName}`);
-                                fetchAppointments();
-                              } else {
-                                const err = await res.json();
-                                showToast(err.error || 'Error al cambiar box', 'error');
-                              }
-                            } catch (err) {
-                              console.error(err);
-                              showToast('Error de red al cambiar box', 'error');
-                            }
-                          }}
-                          style={{
-                            padding: '0.4rem 0.5rem',
-                            borderRadius: '6px',
-                            border: '1px solid var(--border-color)',
-                            backgroundColor: 'var(--bg-secondary)',
-                            color: 'var(--text-primary)',
-                            fontSize: '13px',
-                            fontWeight: '600',
-                            cursor: 'pointer',
-                            width: '100%',
-                            boxSizing: 'border-box'
-                          }}
-                        >
-                          {boxes.filter(b => b.activo !== false || b.id === selectedTurno.boxId).map(b => (
-                            <option key={b.id} value={b.id}>
-                              {b.nombre} {b.esPrincipal ? '(Principal)' : ''}{b.activo === false ? ' (Inactivo)' : ''}
-                            </option>
-                          ))}
-                        </select>
+                        <>
+                          <select
+                            value={tempBoxId}
+                            onChange={(e) => setTempBoxId(e.target.value)}
+                            style={{
+                              padding: '0.4rem 0.5rem',
+                              borderRadius: '6px',
+                              border: (tempBoxId || '') !== (selectedTurno.boxId || selectedTurno.box?.id || '') ? '2px solid #2e7d32' : '1px solid var(--border-color)',
+                              backgroundColor: 'var(--bg-secondary)',
+                              color: 'var(--text-primary)',
+                              fontSize: '13px',
+                              fontWeight: '600',
+                              cursor: 'pointer',
+                              width: '100%',
+                              boxSizing: 'border-box'
+                            }}
+                          >
+                            {boxes.filter(b => b.activo !== false || b.id === selectedTurno.boxId || b.id === tempBoxId).map(b => (
+                              <option key={b.id} value={b.id}>
+                                {b.nombre} {b.esPrincipal ? '(Principal)' : ''}{b.activo === false ? ' (Inactivo)' : ''}
+                              </option>
+                            ))}
+                          </select>
+                          {(tempBoxId || '') !== (selectedTurno.boxId || selectedTurno.box?.id || '') && (
+                            <button
+                              type="button"
+                              disabled={savingBox}
+                              onClick={() => handleSaveBoxTurno(false)}
+                              className="btn btn-primary"
+                              style={{ alignSelf: 'flex-end', fontSize: '0.72rem', padding: '0.28rem 0.65rem', backgroundColor: '#2e7d32', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer', fontWeight: 700, touchAction: 'manipulation' }}
+                            >
+                              {savingBox ? '⏳ Guardando...' : '💾 Guardar Box'}
+                            </button>
+                          )}
+                        </>
                       ) : (
                         <span style={{ fontSize: '0.85rem', fontWeight: 700, color: '#0f172a' }}>
                           {selectedTurno.box?.nombre || 'Box Principal'}
@@ -6520,70 +6727,51 @@ export default function AgendaPage() {
                         👤 Operador Asignado:
                       </label>
                       {currentUserRole === 'ADMIN' ? (
-                        <select
-                          value={selectedTurno.operadorId || ''}
-                          onChange={async (e) => {
-                            const newOpId = e.target.value || null;
-                            const chosenOp = operadores.find(op => op.id === newOpId);
-                            try {
-                              const payload = { operadorId: newOpId };
-                              if (chosenOp?.boxPredeterminadoId) {
-                                payload.boxId = chosenOp.boxPredeterminadoId;
-                              }
-                              const res = await fetch(`/api/admin/turnos/${selectedTurno.id}`, {
-                                method: 'PUT',
-                                headers: { 'Content-Type': 'application/json' },
-                                credentials: 'include',
-                                body: JSON.stringify(payload)
-                              });
-                              if (res.ok) {
-                                const updated = await res.json();
-                                setSelectedTurno(prev => ({
-                                  ...prev,
-                                  operadorId: newOpId,
-                                  operador: updated.operador || operadores.find(op => op.id === newOpId) || null,
-                                  ...(chosenOp?.boxPredeterminadoId ? { boxId: chosenOp.boxPredeterminadoId, box: boxes.find(b => b.id === chosenOp.boxPredeterminadoId) || prev.box } : {})
-                                }));
-                                const opName = operadores.find(op => op.id === newOpId)?.nombre || 'Gonzalo';
-                                showToast(`Operador asignado: ${opName}${chosenOp?.boxPredeterminadoId ? ' (Box actualizado)' : ''}`);
-                                fetchAppointments();
-                              } else {
-                                showToast('Error al asignar operador', 'error');
-                              }
-                            } catch (err) {
-                              console.error(err);
-                              showToast('Error de red al asignar operador', 'error');
-                            }
-                          }}
-                          style={{
-                            padding: '0.4rem 0.5rem',
-                            borderRadius: '6px',
-                            border: '1px solid var(--border-color)',
-                            backgroundColor: 'var(--bg-secondary)',
-                            color: 'var(--text-primary)',
-                            fontSize: '13px',
-                            fontWeight: '600',
-                            cursor: 'pointer',
-                            width: '100%',
-                            boxSizing: 'border-box'
-                          }}
-                        >
-                          <option value="">Gonzalo (Por defecto)</option>
-                          {operadores.filter(op => op.activo !== false || op.id === selectedTurno.operadorId).map(op => {
-                            const check = isOperatorAvailableForTurno(op, selectedTurno.fecha, selectedTurno.horaInicio, selectedTurno.horaFin, selectedTurno.zonas);
-                            const isCurrent = op.id === selectedTurno.operadorId;
-                            return (
-                              <option 
-                                key={op.id} 
-                                value={op.id}
-                                disabled={!check.available && !isCurrent}
-                                style={{ color: (!check.available && !isCurrent) ? '#94a3b8' : 'inherit' }}
-                              >
-                                {op.nombre} ({op.usuario}){op.activo === false ? ' [Bloqueado]' : (!check.available ? ` [${check.reason}]` : '')}
-                              </option>
-                            );
-                          })}
-                        </select>
+                        <>
+                          <select
+                            value={tempOperadorId}
+                            onChange={(e) => setTempOperadorId(e.target.value)}
+                            style={{
+                              padding: '0.4rem 0.5rem',
+                              borderRadius: '6px',
+                              border: (tempOperadorId || '') !== (selectedTurno.operadorId || '') ? '2px solid #2e7d32' : '1px solid var(--border-color)',
+                              backgroundColor: 'var(--bg-secondary)',
+                              color: 'var(--text-primary)',
+                              fontSize: '13px',
+                              fontWeight: '600',
+                              cursor: 'pointer',
+                              width: '100%',
+                              boxSizing: 'border-box'
+                            }}
+                          >
+                            <option value="">Gonzalo (Por defecto)</option>
+                            {operadores.filter(op => op.activo !== false || op.id === selectedTurno.operadorId || op.id === tempOperadorId).map(op => {
+                              const check = isOperatorAvailableForTurno(op, selectedTurno.fecha, selectedTurno.horaInicio, selectedTurno.horaFin, selectedTurno.zonas);
+                              const isCurrent = op.id === selectedTurno.operadorId;
+                              return (
+                                <option
+                                  key={op.id}
+                                  value={op.id}
+                                  disabled={!check.available && !isCurrent}
+                                  style={{ color: (!check.available && !isCurrent) ? '#94a3b8' : 'inherit' }}
+                                >
+                                  {op.nombre} ({op.usuario}){op.activo === false ? ' [Bloqueado]' : (!check.available ? ` [${check.reason}]` : '')}
+                                </option>
+                              );
+                            })}
+                          </select>
+                          {(tempOperadorId || '') !== (selectedTurno.operadorId || '') && (
+                            <button
+                              type="button"
+                              disabled={savingOperador}
+                              onClick={() => handleSaveOperadorTurno(false)}
+                              className="btn btn-primary"
+                              style={{ alignSelf: 'flex-end', fontSize: '0.72rem', padding: '0.28rem 0.65rem', backgroundColor: '#2e7d32', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer', fontWeight: 700, touchAction: 'manipulation' }}
+                            >
+                              {savingOperador ? '⏳ Guardando...' : '💾 Guardar Operador'}
+                            </button>
+                          )}
+                        </>
                       ) : (
                         <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--color-gold)' }}>
                           {selectedTurno.operador?.nombre || 'Gonzalo'}
@@ -6680,55 +6868,52 @@ export default function AgendaPage() {
                                 </div>
                               </>
                             )}
-                            <div className={styles.detailRowBetween} style={{ gridColumn: '1 / -1', marginTop: '0.2rem' }}>
-                              <span className={styles.detailLabel} style={{ margin: 0, textAlign: 'left', flex: '1 1 auto', minWidth: 0, wordBreak: 'break-word', fontSize: '0.8rem', fontWeight: 600 }}>
-                                💳 Método de Pago
-                              </span>
-                              <select
-                                value={selectedTurno.metodoPago || 'TRANSFERENCIA'}
-                                onChange={async (e) => {
-                                  const val = e.target.value;
-                                  try {
-                                    const res = await fetch(`/api/admin/turnos/${selectedTurno.id}`, {
-                                      method: 'PUT',
-                                      headers: { 'Content-Type': 'application/json' },
-                                      credentials: 'include',
-                                      body: JSON.stringify({ metodoPago: val })
-                                    });
-                                    if (res.ok) {
-                                      const updated = await res.json();
-                                      setSelectedTurno(prev => ({ ...prev, metodoPago: val }));
-                                      showToast(`Método de pago: ${val === 'TRANSFERENCIA' ? '🏦 Transferencia' : val === 'EFECTIVO' ? '💵 Efectivo' : '🔀 Ambos'}`);
-                                      fetchAppointments();
-                                    }
-                                  } catch (err) {
-                                    console.error(err);
-                                  }
-                                }}
-                                style={{
-                                  padding: '0.35rem 0.5rem',
-                                  borderRadius: '6px',
-                                  border: '1px solid var(--border-color)',
-                                  backgroundColor: 'var(--bg-secondary)',
-                                  color: 'var(--text-primary)',
-                                  fontSize: '13px',
-                                  fontWeight: '600',
-                                  cursor: 'pointer',
-                                  width: 'auto',
-                                  minWidth: '115px',
-                                  maxWidth: '140px',
-                                  flexShrink: 0,
-                                  boxSizing: 'border-box'
-                                }}
-                              >
-                                <option value="TRANSFERENCIA">🏦 Transferencia</option>
-                                <option value="EFECTIVO">💵 Efectivo</option>
-                                <option value="AMBOS">🔀 Ambos</option>
-                              </select>
+                            <div style={{ gridColumn: '1 / -1', marginTop: '0.2rem', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                              <div className={styles.detailRowBetween}>
+                                <span className={styles.detailLabel} style={{ margin: 0, textAlign: 'left', flex: '1 1 auto', minWidth: 0, wordBreak: 'break-word', fontSize: '0.8rem', fontWeight: 600 }}>
+                                  💳 Método de Pago
+                                </span>
+                                <select
+                                  value={tempMetodoPago || 'TRANSFERENCIA'}
+                                  onChange={(e) => setTempMetodoPago(e.target.value)}
+                                  style={{
+                                    padding: '0.35rem 0.5rem',
+                                    borderRadius: '6px',
+                                    border: (tempMetodoPago || 'TRANSFERENCIA') !== (selectedTurno.metodoPago || 'TRANSFERENCIA') ? '2px solid #2e7d32' : '1px solid var(--border-color)',
+                                    backgroundColor: 'var(--bg-secondary)',
+                                    color: 'var(--text-primary)',
+                                    fontSize: '13px',
+                                    fontWeight: '600',
+                                    cursor: 'pointer',
+                                    width: 'auto',
+                                    minWidth: '115px',
+                                    maxWidth: '140px',
+                                    flexShrink: 0,
+                                    boxSizing: 'border-box'
+                                  }}
+                                >
+                                  <option value="TRANSFERENCIA">🏦 Transferencia</option>
+                                  <option value="EFECTIVO">💵 Efectivo</option>
+                                  <option value="AMBOS">🔀 Ambos</option>
+                                </select>
+                              </div>
+                              {(tempMetodoPago || 'TRANSFERENCIA') !== (selectedTurno.metodoPago || 'TRANSFERENCIA') && (tempMetodoPago !== 'AMBOS') && (
+                                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                                  <button
+                                    type="button"
+                                    disabled={savingMetodoPago}
+                                    onClick={() => handleSaveMetodoPago(false)}
+                                    className="btn btn-primary"
+                                    style={{ fontSize: '0.75rem', padding: '0.32rem 0.8rem', backgroundColor: '#2e7d32', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer', fontWeight: 700, touchAction: 'manipulation' }}
+                                  >
+                                    {savingMetodoPago ? '⏳ Guardando...' : '💾 Guardar Método de Pago'}
+                                  </button>
+                                </div>
+                              )}
                             </div>
 
-                            {/* Desglose de Pago Dividido "Ambos" (Efectivo + Transferencia) - D-151 */}
-                            {selectedTurno.metodoPago === 'AMBOS' && (
+                            {/* Desglose de Pago Dividido "Ambos" (Efectivo + Transferencia) - D-151 / D-201 */}
+                            {(tempMetodoPago || selectedTurno.metodoPago) === 'AMBOS' && (
                               <div style={{
                                 gridColumn: '1 / -1',
                                 backgroundColor: '#f8fafc',
@@ -6783,6 +6968,7 @@ export default function AgendaPage() {
                                   const sumSplit = Number(tempMontoEfectivo || 0) + Number(tempMontoTransferencia || 0);
                                   const matches = sumSplit === totalACobrarSesion;
                                   const isSplitDirty =
+                                    (tempMetodoPago || 'TRANSFERENCIA') !== (selectedTurno.metodoPago || 'TRANSFERENCIA') ||
                                     String(tempMontoEfectivo ?? '') !== String(selectedTurno.montoEfectivo ?? '') ||
                                     String(tempMontoTransferencia ?? '') !== String(selectedTurno.montoTransferencia ?? '');
                                   return (
@@ -7423,7 +7609,9 @@ export default function AgendaPage() {
 
                       {((tempClientFechaPrimerTurno || '') !== (initialClientFechaPrimerTurno || '') ||
                         Number(tempClientSesionesPrevias || 0) !== Number(selectedTurno.cliente?.sesionesPrevias || 0) ||
-                        (tempClientFechaNacimiento || '') !== (initialClientFechaNacimiento || '')) && (
+                        (tempClientFechaNacimiento || '') !== (initialClientFechaNacimiento || '') ||
+                        (tempClientBdayDay || '') !== (initialClientBdayDay || '') ||
+                        (tempClientBdayMonth || '') !== (initialClientBdayMonth || '')) && (
                         <button
                           type="button"
                           disabled={savingFechaSesiones}
@@ -7724,31 +7912,35 @@ export default function AgendaPage() {
                             userSelect: 'text'
                           }}
                         />
-                        {(tempClientObservaciones || '') !== (selectedTurno.cliente?.observaciones || '') && (
-                          <button
-                            type="button"
-                            disabled={savingObsGenerales}
-                            onClick={() => handleSaveClientObservaciones(false, { section: 'obsGenerales' })}
-                            className="btn btn-primary"
-                            style={{
-                              alignSelf: 'flex-end',
-                              fontSize: '0.8rem',
-                              padding: '0.4rem 0.9rem',
-                              backgroundColor: '#2e7d32',
-                              color: '#fff',
-                              border: 'none',
-                              borderRadius: '6px',
-                              cursor: 'pointer',
-                              fontWeight: 700,
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '0.35rem',
-                              boxShadow: '0 2px 4px rgba(0,0,0,0.2)',
-                              touchAction: 'manipulation'
-                            }}
-                          >
-                            {savingObsGenerales ? '⏳ Guardando...' : '💾 Guardar Observaciones'}
-                          </button>
+                        {(tempClientObservaciones || '') !== (selectedTurno.cliente?.observaciones || '') ? (
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
+                            <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#b45309' }}>⚠️ Cambios sin guardar</span>
+                            <button
+                              type="button"
+                              disabled={savingObsGenerales}
+                              onClick={() => handleSaveClientObservaciones(false, { section: 'obsGenerales' })}
+                              className="btn btn-primary"
+                              style={{
+                                fontSize: '0.8rem',
+                                padding: '0.4rem 0.9rem',
+                                backgroundColor: '#2e7d32',
+                                color: '#fff',
+                                border: 'none',
+                                borderRadius: '6px',
+                                cursor: 'pointer',
+                                fontWeight: 700,
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '0.35rem',
+                                boxShadow: '0 2px 4px rgba(0,0,0,0.2)',
+                                touchAction: 'manipulation'
+                              }}
+                            >
+                              {savingObsGenerales ? '⏳ Guardando...' : '💾 Guardar Observaciones'}
+                            </button>
+                          </div>
+                        ) : (
+                          <span style={{ alignSelf: 'flex-end', fontSize: '0.72rem', fontWeight: 600, color: '#15803d' }}>✓ Guardado</span>
                         )}
                       </div>
                     </div>
@@ -7811,31 +8003,35 @@ export default function AgendaPage() {
                           userSelect: 'text'
                         }}
                       />
-                      {(tempClientNotasGonzalo || '').trim() !== getBaselineNotasGonzalo(selectedTurno).trim() && (
-                        <button
-                          type="button"
-                          disabled={savingNotasOperador}
-                          onClick={() => handleSaveNotasOperador(false)}
-                          className="btn btn-primary"
-                          style={{
-                            alignSelf: 'flex-end',
-                            fontSize: '0.82rem',
-                            padding: '0.45rem 0.95rem',
-                            backgroundColor: '#2e7d32',
-                            color: '#fff',
-                            border: 'none',
-                            borderRadius: '6px',
-                            cursor: 'pointer',
-                            fontWeight: 700,
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '0.35rem',
-                            boxShadow: '0 2px 4px rgba(0,0,0,0.2)',
-                            touchAction: 'manipulation'
-                          }}
-                        >
-                          {savingNotasOperador ? '⏳ Guardando...' : '💾 Guardar Notas Operador'}
-                        </button>
+                      {(tempClientNotasGonzalo || '').trim() !== getBaselineNotasGonzalo(selectedTurno).trim() ? (
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
+                          <span style={{ fontSize: '0.74rem', fontWeight: 700, color: '#b45309' }}>⚠️ Cambios sin guardar</span>
+                          <button
+                            type="button"
+                            disabled={savingNotasOperador}
+                            onClick={() => handleSaveNotasOperador(false)}
+                            className="btn btn-primary"
+                            style={{
+                              fontSize: '0.82rem',
+                              padding: '0.45rem 0.95rem',
+                              backgroundColor: '#2e7d32',
+                              color: '#fff',
+                              border: 'none',
+                              borderRadius: '6px',
+                              cursor: 'pointer',
+                              fontWeight: 700,
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.35rem',
+                              boxShadow: '0 2px 4px rgba(0,0,0,0.2)',
+                              touchAction: 'manipulation'
+                            }}
+                          >
+                            {savingNotasOperador ? '⏳ Guardando...' : '💾 Guardar Notas Operador'}
+                          </button>
+                        </div>
+                      ) : (
+                        <span style={{ alignSelf: 'flex-end', fontSize: '0.72rem', fontWeight: 600, color: '#15803d' }}>✓ Guardado</span>
                       )}
                     </div>
                   </div>
@@ -7890,16 +8086,21 @@ export default function AgendaPage() {
                           userSelect: 'text'
                         }}
                       />
-                      {tempTurnoObservaciones !== (selectedTurno.observaciones || '') && (
-                        <button
-                          type="button"
-                          disabled={savingTurnoObs}
-                          onClick={() => handleSaveTurnoObservaciones(false)}
-                          className="btn btn-primary"
-                          style={{ alignSelf: 'flex-end', fontSize: '0.78rem', padding: '0.4rem 0.9rem', backgroundColor: '#1d4ed8', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer', fontWeight: 600, touchAction: 'manipulation' }}
-                        >
-                          {savingTurnoObs ? '⏳ Guardando...' : '💾 Guardar Comentarios del Turno'}
-                        </button>
+                      {tempTurnoObservaciones !== (selectedTurno.observaciones || '') ? (
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
+                          <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#b45309' }}>⚠️ Cambios sin guardar</span>
+                          <button
+                            type="button"
+                            disabled={savingTurnoObs}
+                            onClick={() => handleSaveTurnoObservaciones(false)}
+                            className="btn btn-primary"
+                            style={{ fontSize: '0.78rem', padding: '0.4rem 0.9rem', backgroundColor: '#1d4ed8', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer', fontWeight: 600, touchAction: 'manipulation' }}
+                          >
+                            {savingTurnoObs ? '⏳ Guardando...' : '💾 Guardar Comentarios del Turno'}
+                          </button>
+                        </div>
+                      ) : (
+                        <span style={{ alignSelf: 'flex-end', fontSize: '0.72rem', fontWeight: 600, color: '#15803d' }}>✓ Guardado</span>
                       )}
                     </div>
                   </div>
@@ -8089,59 +8290,65 @@ export default function AgendaPage() {
                       <button
                         type="button"
                         onClick={() => {
-                          const hasDiscount = (selectedTurno.bonificacion || 0) > 0;
-                          const { preselectedZoneIds, hasOtros, otrosTexto, otrosPrecio } = extractZoneSelection(selectedTurno.zonas, zones);
-                          const dynPrices = getUpdatedTurnoPrices(selectedTurno);
-                          const dbInitialObs = (selectedTurno.cliente?.observaciones || '').trim();
-                          const dbInitialNotas = getBaselineNotasGonzalo(selectedTurno).trim();
-                          const dbInitialTurnoObs = (selectedTurno.observaciones || '').trim();
-                          const dbInitialFreq = selectedTurno.cliente?.frecuencia || 4;
-                          const currentObsVal = (tempClientObservaciones ?? dbInitialObs).trim();
-                          const currentNotasVal = (tempClientNotasGonzalo ?? dbInitialNotas).trim();
-                          const currentTurnoObsVal = (tempTurnoObservaciones ?? dbInitialTurnoObs).trim();
-                          const currentFreqVal = tempClientFrecuencia || dbInitialFreq;
+                          requestWithUnsavedGuard({
+                            actionVerb: 'editar el turno',
+                            onProceed: ({ didSave }) => {
+                              const hasDiscount = (selectedTurno.bonificacion || 0) > 0;
+                              const { preselectedZoneIds, hasOtros, otrosTexto, otrosPrecio } = extractZoneSelection(selectedTurno.zonas, zones);
+                              const dynPrices = getUpdatedTurnoPrices(selectedTurno);
+                              const dbInitialObs = (didSave ? (tempClientObservaciones || '') : (selectedTurno.cliente?.observaciones || '')).trim();
+                              const dbInitialNotas = (didSave ? (tempClientNotasGonzalo || '') : getBaselineNotasGonzalo(selectedTurno)).trim();
+                              const dbInitialTurnoObs = (didSave ? (tempTurnoObservaciones || '') : (selectedTurno.observaciones || '')).trim();
+                              const dbInitialFreq = didSave ? (tempClientFrecuencia || 4) : (selectedTurno.cliente?.frecuencia || 4);
+                              const resolvedMetodo = didSave ? (tempMetodoPago || 'TRANSFERENCIA') : (selectedTurno.metodoPago || 'TRANSFERENCIA');
+                              const resolvedOperador = didSave ? (tempOperadorId || '') : (selectedTurno.operadorId || '');
+                              const resolvedComUser = didSave ? (tempComisionUsuarioId || '') : (selectedTurno.comisionUsuarioId || '');
+                              const resolvedComPct = didSave ? Number(tempComisionPorcentaje || 0) : (selectedTurno.comisionPorcentaje !== undefined && selectedTurno.comisionPorcentaje !== null ? selectedTurno.comisionPorcentaje : 0);
+                              const resolvedComGest = didSave ? (tempComisionGestion || '') : (selectedTurno.comisionGestion || '');
 
-                          setEditTurno({
-                            isInitialEdit: true,
-                            initialValorTotal: Number(dynPrices.valorTotal || selectedTurno.valorTotal || 0),
-                            initialValorSeña: Number(selectedTurno.valorSeña || 0),
-                            initialZoneIds: [...preselectedZoneIds],
-                            initialHasOtros: Boolean(hasOtros),
-                            initialOtrosTexto: (otrosTexto || '').trim(),
-                            initialOtrosPrecio: String(otrosPrecio || ''),
-                            initialObservaciones: dbInitialObs,
-                            initialNotasGonzalo: dbInitialNotas,
-                            initialTurnoObservaciones: dbInitialTurnoObs,
-                            initialFrecuencia: dbInitialFreq,
-                            fechaStr: typeof selectedTurno.fecha === 'string' ? selectedTurno.fecha.split('T')[0] : toYYYYMMDD(selectedTurno.fecha),
-                            horaInicio: selectedTurno.horaInicio,
-                            horaFin: selectedTurno.horaFin,
-                            estado: selectedTurno.estado,
-                            metodoPago: selectedTurno.metodoPago || 'TRANSFERENCIA',
-                            valorTotal: dynPrices.valorTotal,
-                            valorSeña: selectedTurno.valorSeña,
-                            manualTotalOverride: undefined,
-                            manualSeñaOverride: selectedTurno.valorSeña !== undefined ? Number(selectedTurno.valorSeña) : undefined,
-                            descuentoTipo: selectedTurno.descuentoTipo || (hasDiscount ? 'PESOS' : 'NINGUNO'),
-                            descuentoValor: selectedTurno.descuentoValor !== undefined && selectedTurno.descuentoValor !== null && selectedTurno.descuentoValor !== '' ? selectedTurno.descuentoValor : (hasDiscount ? dynPrices.bonificacion : ''),
-                            bonificacion: dynPrices.bonificacion,
-                            autoTotal: dynPrices.valorTotal,
-                            autoTotalZonas: dynPrices.valorOriginal,
-                            autoSeña: selectedTurno.valorSeña,
-                            selectedZoneIds: preselectedZoneIds,
-                            observaciones: currentObsVal,
-                            notasGonzalo: currentNotasVal,
-                            turnoObservaciones: currentTurnoObsVal,
-                            frecuencia: currentFreqVal,
-                            operadorId: selectedTurno.operadorId || '',
-                            hasOtros: Boolean(hasOtros),
-                            otrosTexto: otrosTexto || '',
-                            otrosPrecio: otrosPrecio || '',
-                            comisionUsuarioId: selectedTurno.comisionUsuarioId || '',
-                            comisionPorcentaje: selectedTurno.comisionPorcentaje !== undefined && selectedTurno.comisionPorcentaje !== null ? selectedTurno.comisionPorcentaje : 0,
-                            comisionGestion: selectedTurno.comisionGestion || ''
+                              setEditTurno({
+                                isInitialEdit: true,
+                                initialValorTotal: Number(dynPrices.valorTotal || selectedTurno.valorTotal || 0),
+                                initialValorSeña: Number(selectedTurno.valorSeña || 0),
+                                initialZoneIds: [...preselectedZoneIds],
+                                initialHasOtros: Boolean(hasOtros),
+                                initialOtrosTexto: (otrosTexto || '').trim(),
+                                initialOtrosPrecio: String(otrosPrecio || ''),
+                                initialObservaciones: dbInitialObs,
+                                initialNotasGonzalo: dbInitialNotas,
+                                initialTurnoObservaciones: dbInitialTurnoObs,
+                                initialFrecuencia: dbInitialFreq,
+                                fechaStr: typeof selectedTurno.fecha === 'string' ? selectedTurno.fecha.split('T')[0] : toYYYYMMDD(selectedTurno.fecha),
+                                horaInicio: selectedTurno.horaInicio,
+                                horaFin: selectedTurno.horaFin,
+                                estado: selectedTurno.estado,
+                                metodoPago: resolvedMetodo,
+                                valorTotal: dynPrices.valorTotal,
+                                valorSeña: selectedTurno.valorSeña,
+                                manualTotalOverride: undefined,
+                                manualSeñaOverride: selectedTurno.valorSeña !== undefined ? Number(selectedTurno.valorSeña) : undefined,
+                                descuentoTipo: selectedTurno.descuentoTipo || (hasDiscount ? 'PESOS' : 'NINGUNO'),
+                                descuentoValor: selectedTurno.descuentoValor !== undefined && selectedTurno.descuentoValor !== null && selectedTurno.descuentoValor !== '' ? selectedTurno.descuentoValor : (hasDiscount ? dynPrices.bonificacion : ''),
+                                bonificacion: dynPrices.bonificacion,
+                                autoTotal: dynPrices.valorTotal,
+                                autoTotalZonas: dynPrices.valorOriginal,
+                                autoSeña: selectedTurno.valorSeña,
+                                selectedZoneIds: preselectedZoneIds,
+                                observaciones: dbInitialObs,
+                                notasGonzalo: dbInitialNotas,
+                                turnoObservaciones: dbInitialTurnoObs,
+                                frecuencia: dbInitialFreq,
+                                operadorId: resolvedOperador,
+                                hasOtros: Boolean(hasOtros),
+                                otrosTexto: otrosTexto || '',
+                                otrosPrecio: otrosPrecio || '',
+                                comisionUsuarioId: resolvedComUser,
+                                comisionPorcentaje: resolvedComPct,
+                                comisionGestion: resolvedComGest
+                              });
+                              setIsEditing(true);
+                            }
                           });
-                          setIsEditing(true);
                         }}
                         className="btn"
                         style={{ padding: '0.6rem 0.5rem', fontSize: '0.82rem', fontWeight: 600, borderRadius: '8px', backgroundColor: '#d4a54d', color: '#000', border: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center', gap: '0.35rem', width: '100%', minHeight: '46px', touchAction: 'manipulation', WebkitTapHighlightColor: 'transparent', cursor: 'pointer', boxSizing: 'border-box' }}

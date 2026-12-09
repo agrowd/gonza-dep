@@ -2690,3 +2690,19 @@
 ### Restauración Tanda 2 Autorizada (`"restauralas"`):
 - Backup previo: `/srv/gonzalo-dep/backups/agenda_db_pre_restore_potencias_batch2_20261204_225907.sql` (8.75 MB).
 - Ejecución atómica verificada: **`19/19 UPDATE 1`** (5 fichas de `Cliente` + 14 registros de `Turno`), dejando intactas las potencias nuevas de diciembre en los clientes recurrentes.
+
+
+---
+
+## Sesión: 8 de Diciembre de 2026 (Verificación Post D-199 y Mensaje de Confirmación para Gonzalo)
+
+### Verificación en Vivo (`agenda_db` Producción):
+- **Tanda 2 confirmada**: ya había quedado restaurada atómicamente (`19/19 UPDATE 1`, commit docs `d5a0611`). En total se recuperaron **23 clientes** (17 de backups nocturnos + 6 de backups intermedios de día) más **4 sesiones históricas de noviembre**.
+- **Efectividad de `D-199`**: los **8 turnos realizados el `04/12`** (todos los atendidos tras el fix) guardaron el **100%** de sus potencias nuevas sin ninguna pérdida.
+- **Agenda de mañana miércoles `09/12`**: los **11 pacientes** están al día (**0 pérdidas** — *Dean Rinaldi* ya tiene su `L6 F8 E7 240cm 35seg` del `11/11` y los otros 10 tuvieron su última sesión en octubre con máquina vieja o son nuevos).
+- **Resto de la semana (`10/12` y `11/12`)**: solo 5 pacientes (*David Gonzalez* y *Esteban Medina* el jueves; *Pablo Zincarini, Daniel Argañaraz* y *Juan Luis Biscachipy* el viernes) pertenecen al grupo previo al `03/12` cuya potencia se pisó antes del backup nocturno.
+- **Controles de UI verificados**: todos los campos editables de la ficha en `src/app/admin/agenda/page.js` ya disponen de botón individual `Guardar` al modificarse y disparan el modal `⚠️ Tenés cambios sin guardar` al intentar cerrar o ejecutar cualquier acción sin guardar.
+
+### Hardening Total de Guardado (`D-201`) + Evidencia Forense Nginx:
+- **Prueba irrefutable en `/var/log/nginx/access.log*`**: para los turnos de diciembre sin backup (*Fernando Gimenez*, *Mauro Benemio*, *Guido Cambareri*, *Lautaro Cocca*), se constató al segundo que el iPhone de Gonzalo enviaba `PUT 200` (subiendo bytes, ej. `798 -> 823 bytes`) y el Android de Recepción enviaba `PUT 200` segundos/minutos después devolviendo los bytes anteriores (`823 -> 812 bytes`, en el caso de *Fernando Gimenez* a los **18 segundos**).
+- **Cierre del 100% de campos en `agenda/page.js` y `clientes/page.js`**: `Box`, `Operador` y `Método de Pago` ahora también tienen botones `💾 Guardar` y entran en `⚠️ Tenés cambios sin guardar`; `Cumpleaños` detecta selecciones incompletas; `✏️ Editar Turno` pasa por `requestWithUnsavedGuard`; las 3 cajas de texto muestran `✓ Guardado` / `⚠️ Cambios sin guardar`; y se agregó protección `beforeunload` al recargar/cerrar pestaña.

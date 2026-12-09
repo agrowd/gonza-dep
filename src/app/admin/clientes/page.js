@@ -863,6 +863,18 @@ function ClientesPageContent() {
     }
   };
 
+  useEffect(() => {
+    if (typeof window === 'undefined' || !isProfileOpen) return;
+    const handleBeforeUnload = (e) => {
+      if (hasUnsavedProfileChanges()) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  });
+
   const executeCloseProfile = () => {
     setShowProfileUnsavedModal(false);
     safeUnlockBodyScroll();
