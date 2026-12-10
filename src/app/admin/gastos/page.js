@@ -822,8 +822,8 @@ export default function GastosPage() {
       {activeTab === 'categorias' && (
         <div className={styles.tableCard}>
           <div style={{ padding: '1.25rem 1.4rem' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
-              <div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.85rem', marginBottom: '1.25rem' }}>
+              <div style={{ flex: '1 1 220px', minWidth: 0 }}>
                 <h3 style={{ margin: 0, fontSize: '1.1rem', color: '#1d1d1d', fontWeight: 800 }}>
                   Categorías de Gastos
                 </h3>
@@ -887,6 +887,73 @@ export default function GastosPage() {
                   ))}
                 </tbody>
               </table>
+            </div>
+
+            {/* Vista Móvil de Categorías de Gastos (D-203) */}
+            <div className={styles.mobileGastosList}>
+              {categorias.length === 0 ? (
+                <div style={{ textAlign: 'center', padding: '1.5rem 1rem', color: '#64748b', fontSize: '0.9rem' }}>
+                  No hay categorías creadas todavía.
+                </div>
+              ) : (
+                categorias.map(cat => (
+                  <div
+                    key={`mob-cat-${cat.id}`}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '0.75rem',
+                      padding: '0.85rem 0.95rem',
+                      backgroundColor: '#ffffff',
+                      border: '1px solid #e2e8f0',
+                      borderRadius: '12px',
+                      boxShadow: '0 1px 4px rgba(0,0,0,0.04)'
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flex: 1, minWidth: 0 }}>
+                      <div
+                        style={{
+                          width: '26px',
+                          height: '26px',
+                          borderRadius: '7px',
+                          background: cat.color || '#64748b',
+                          border: '1.5px solid rgba(0, 0, 0, 0.15)',
+                          flexShrink: 0
+                        }}
+                      />
+                      <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+                        <span style={{ fontWeight: 800, color: '#1d1d1d', fontSize: '0.95rem', wordBreak: 'break-word' }}>
+                          {cat.nombre}
+                        </span>
+                        <span style={{ fontSize: '0.78rem', color: '#64748b', fontWeight: 600 }}>
+                          {cat.cantidadGastos || 0} {Number(cat.cantidadGastos || 0) === 1 ? 'gasto' : 'gastos'}
+                        </span>
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexShrink: 0 }}>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenEditCategoria(cat)}
+                        className={styles.mobileActionBtn}
+                        title="Editar categoría"
+                        aria-label={`Editar ${cat.nombre}`}
+                      >
+                        ✏️
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTarget({ type: 'categoria', id: cat.id, name: cat.nombre })}
+                        className={`${styles.mobileActionBtn} ${styles.mobileActionBtnDanger}`}
+                        title="Eliminar categoría"
+                        aria-label={`Eliminar ${cat.nombre}`}
+                      >
+                        🗑️
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
             </div>
           </div>
         </div>

@@ -2728,3 +2728,32 @@
 - **Auditoría y Blindaje Adicional (`D-202`)**:
   - Se detectó que mientras la ficha estaba abierta (`isDetailsOpen === true`), el polling se pausaba, por lo que si Recepción y Box tenían abierta la misma ficha simultáneamente, no veían los cambios del otro hasta cerrar y reabrir. Además, en `✏️ Editar Turno` (`turnoObservaciones`) y en `/admin/clientes` (`handleSaveNotes`) aún se enviaban campos no modificados junto al payload.
   - Se implementó `syncOpenTurnoFromServer` cada **6 segundos** y al enfocar/desbloquear pantalla (`focus` / `visibilitychange`) incluso con la ficha abierta (actualizando en vivo estado, siguiente turno, cobros, potencias y notas en los campos que el usuario local no esté tipeando), polling de calendario cada **12 segundos**, y guardados estrictamente **diff-only** en `agenda/page.js` y `clientes/page.js`.
+
+- **Revisión de mensaje a Gonzalo (23:12 hs)**: El usuario compartió el texto explicando la causa raíz, las 23 fichas + 4 historiales restaurados y los 66 casos restantes (65 con potencia anterior + Pablo Zincarini vacío con respaldo anterior). Se validó que es técnicamente exacto, claro y transparente, sugiriendo únicamente cerrar con un remate práctico/tranquilizador (0 afectados mañana miércoles, solo 2 jueves y 3 viernes, ofrecimiento de restaurar el valor anterior de Zincarini y pasarle listado por fecha + confirmación de que ya no se vuelve a pisar).
+
+
+---
+
+## Sesión 09/12/2026 (19:51 hs) — Consulta de Luciano sobre Rango Horario de la IA (`ia-gonzadep`)
+- **Consulta de Luciano (captura WhatsApp 19:25 hs)**: Pregunta de dónde toma la IA los horarios para ofrecer turnos (porque ofreció `14:00 hs`) y desde dónde se puede cambiar a futuro (aclarando *"No lo cambies, solo queremos saber"*).
+- **Verificación Read-Only en `/srv/ia-gonzadep/src/lib/contextBuilder.js` (sin modificar nada)**:
+  - `WORK_START = timeToMinutes('14:00')` y `WORK_END = timeToMinutes('22:00')` están **fijos (hardcodeados)** en el código de la IA (líneas `1227-1228`), junto con días `Lunes a Viernes` (`dayOfWeek === 0 || dayOfWeek === 6`) y los textos del prompt (`14:00 a 22:00 hs`).
+  - No lee aún `booking_work_start`/`work_start` de `Configuracion` de la Agenda, y la pantalla `/horarios` del panel de la IA solo controla cuándo responde el bot (no el rango de turnos que ofrece).
+  - Se redactó explicación clara y lista para responderle a Luciano, ofreciendo a futuro conectarlo directamente con la configuración de horarios de la Agenda.
+
+- **Verificación de las 6 capturas de D-200 (10/12 09:54 hs)**: El usuario reenvió las 6 capturas correspondientes a `D-200` (`a7e82c2`). Se verificó que los 6 cambios siguen intactos en `HEAD` (`35847b0`) y desplegados en Producción (`:3006`) y Staging (`:3008`), confirmándolo punto por punto al usuario.
+
+- **Confirmación de historial de pedidos de Luciano (10/12 10:03 hs)**: El usuario consultó si la captura de Luciano del 03/12 (`6:56–6:58 p. m.`, sobre potencias de máquina nueva, eliminar auto-guardados y exigir aviso de cambios sin guardar) ya se había hecho y cuál había sido la última tanda de cambios. Se confirmó que está 100% resuelta (`D-199`, `D-201` y `D-202`) y se compartió el resumen cronológico de todos los pedidos recientes ya desplegados.
+
+- **Verificación de captura de precios en turnos realizados (`Matias Sanchez Page` 02/12 — 10/12 10:05 hs)**: Se verificó [turnoPriceSync.js](file:///c:/Users/Try%20Hard/Desktop/Nexte/gonzalo-dep/src/lib/turnoPriceSync.js), [agenda/page.js](file:///c:/Users/Try%20Hard/Desktop/Nexte/gonzalo-dep/src/app/admin/agenda/page.js) (`getUpdatedTurnoPrices`) y la BD `agenda_db` en vivo. La regla **ya estaba implementada y funcionando**: nunca modifica `REALIZADO`, `CANCELADO` ni `NO_ASISTIO`. En la captura, *Matias Sanchez Page* (`02/12`) figuraba `\$160.000` porque tenía `Cuerpo Completo (\$150.000) + Otros: . (\$10.000)` cargado el mismo `02/12`, mientras que todos los demás `REALIZADO` y `CANCELADO` (incluyendo *Enzo Calabria* justo abajo) se mantuvieron intactos en `\$150.000`, actualizándose solo sus futuros turnos `SEÑADO` (`14/01/2027` y `20/01/2027`) a `\$160.000`.
+
+- **Verificación de captura de Luciano `8:36 p. m.` + Auditoría de la jornada de ayer `09/12` (10/12 10:13 hs)**: Se comprobó que ese mensaje era del `03/12 20:36 hs` (previo a `D-199`/`D-201`/`D-202`, exactamente el síntoma que corregimos con el sync en vivo dentro de la ficha abierta y guardados diff-only). Se verificó en `agenda_db` y logs de Nginx toda la jornada de ayer miércoles `09/12`: **10 de 10 (`100%`)** de los turnos `REALIZADO` guardaron intactas sus potencias nuevas `L... F... E...`, incluso en los casos (*Alberto Kliphart*, *Joel Perman*) donde Gonzalo (iPhone) y Recepción (Android) trabajaron sobre la misma ficha con minutos de diferencia.
+
+
+---
+
+## Sesión 10/12/2026 (10:41 hs) — D-203: Categorías de Gastos en Móvil + Comentarios de Otros en `Zonas realizadas`
+- **Usuario**: Adjuntó 3 capturas de Luciano:
+  1. **Gastos → Categorías invisible en celular**: `.tableContainer` se ocultaba en `<= 768px` sin bloque móvil alternativo. Se agregó vista de tarjetas `.mobileGastosList` con color, nombre, cantidad de gastos y botones táctiles `✏️` / `🗑️` en `src/app/admin/gastos/page.js`.
+  2. **`Zonas realizadas` sin comentarios de `Otros` (ej. `Cicatriz: 4 veces`)**: Se actualizó `getZonasRealizadasSummary` en `src/app/admin/agenda/page.js` para contar también los comentarios libres de `Otros` en esa tabla visual, sin tocar `/api/admin/estadisticas` (las estadísticas siguen ignorándolos).
+  3. **Consulta de horarios de la IA (`14:00`)**: Ya respondida el 09/12 (sin cambios según indicó Luciano).

@@ -1520,7 +1520,22 @@ export default function AgendaPage() {
 
   const getZonasRealizadasSummary = (turnos) => {
     if (!Array.isArray(turnos)) return [];
-    const counts = {};
+    const countsMap = new Map(); // normKey -> { nombre, count }
+    const addZoneCount = (displayName) => {
+      const clean = String(displayName || '').replace(/\s+/g, ' ').trim();
+      if (!clean || !/[a-zA-Z0-9áéíóúÁÉÍÓÚñÑ]/.test(clean)) return;
+      const normKey = clean
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase();
+      if (countsMap.has(normKey)) {
+        countsMap.get(normKey).count += 1;
+      } else {
+        const formatted = clean.charAt(0).toUpperCase() + clean.slice(1);
+        countsMap.set(normKey, { nombre: formatted, count: 1 });
+      }
+    };
+
     turnos.forEach(t => {
       if (t.estado !== 'REALIZADO') return;
       let list = [];
@@ -1538,8 +1553,9 @@ export default function AgendaPage() {
           let name = z?.nombre || (typeof z === 'string' ? z : null);
           if (name) {
             name = name.trim();
-            // Separar subzonas de "Otros: Zona1, Zona2" en filas individuales (D-191 / D-198)
-            // Solo contar subzonas del listado oficial de Otros (ignorar comentarios libres)
+            // Separar subzonas de "Otros: Zona1, Zona2" en filas individuales (D-191 / D-198 / D-203)
+            // En la tabla visual "Zonas realizadas" de la ficha incluimos tanto subzonas oficiales de Otros
+            // como comentarios/zonas libres (ej. "Cicatriz"), sin afectar Estadísticas.
             if (/^Otros\s*:/i.test(name)) {
               const rawSubs = name.replace(/^Otros\s*:\s*/i, '').trim();
               const parts = rawSubs
@@ -1547,20 +1563,18 @@ export default function AgendaPage() {
                 .map(s => s.replace(/\s*\(Bonificado\)\s*/gi, '').trim())
                 .filter(Boolean);
               parts.forEach(subName => {
+                if (subName === OTROS_COMENTARIO_SENTINEL || /^comentarios$/i.test(subName)) return;
                 const canonical = findCanonicalOtrosSubzona(subName, zonasOtrosList);
-                if (canonical) {
-                  counts[canonical] = (counts[canonical] || 0) + 1;
-                }
+                addZoneCount(canonical || subName);
               });
             } else {
-              counts[name] = (counts[name] || 0) + 1;
+              addZoneCount(name);
             }
           }
         });
       }
     });
-    return Object.entries(counts)
-      .map(([nombre, count]) => ({ nombre, count }))
+    return Array.from(countsMap.values())
       .filter(item => item.count > 0)
       .sort((a, b) => b.count - a.count);
   };
