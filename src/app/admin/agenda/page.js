@@ -2042,17 +2042,26 @@ export default function AgendaPage() {
         body: JSON.stringify(payload)
       });
       if (res.ok) {
+        const savedData = await res.json().catch(() => ({}));
         setSelectedTurno(prev => (prev && prev.id === selectedTurno.id ? {
           ...prev,
           metodoPago: val,
-          ...(val === 'AMBOS' ? { montoEfectivo: payload.montoEfectivo, montoTransferencia: payload.montoTransferencia } : {})
+          ...(val === 'AMBOS' ? { montoEfectivo: payload.montoEfectivo, montoTransferencia: payload.montoTransferencia } : {}),
+          ...(savedData?.cliente ? { cliente: savedData.cliente } : {})
         } : prev));
         setTempMetodoPago(val);
         if (val === 'AMBOS') {
           setTempMontoEfectivo(payload.montoEfectivo);
           setTempMontoTransferencia(payload.montoTransferencia);
         }
-        if (!isSilent) showToast(`Método de pago guardado: ${val === 'TRANSFERENCIA' ? '🏦 Transferencia' : val === 'EFECTIVO' ? '💵 Efectivo' : '🔀 Ambos'}`);
+        const metodoLabel = val === 'TRANSFERENCIA' ? '🏦 Transferencia' : val === 'EFECTIVO' ? '💵 Efectivo' : '🔀 Ambos';
+        const syncedDates = Array.isArray(savedData?.syncedNextTurnosDates) && savedData.syncedNextTurnosDates.length > 0
+          ? ` (${savedData.syncedNextTurnosDates.join(', ')})`
+          : '';
+        const syncSuffix = savedData?.syncedNextTurnosCount > 0
+          ? ` — También actualizado en ${savedData.syncedNextTurnosCount > 1 ? 'los siguientes turnos' : 'el siguiente turno'}${syncedDates}`
+          : '';
+        if (!isSilent) showToast(`Método de pago guardado: ${metodoLabel}${syncSuffix}`);
         fetchAppointments(true);
         return true;
       } else if (res.status === 401) {
@@ -2092,11 +2101,24 @@ export default function AgendaPage() {
         })
       });
       if (res.ok) {
-        setSelectedTurno(prev => prev ? { ...prev, metodoPago: 'AMBOS', montoEfectivo: ef, montoTransferencia: tr } : null);
+        const savedData = await res.json().catch(() => ({}));
+        setSelectedTurno(prev => prev ? {
+          ...prev,
+          metodoPago: 'AMBOS',
+          montoEfectivo: ef,
+          montoTransferencia: tr,
+          ...(savedData?.cliente ? { cliente: savedData.cliente } : {})
+        } : null);
         setTempMetodoPago('AMBOS');
         setTempMontoEfectivo(ef);
         setTempMontoTransferencia(tr);
-        if (!isSilent) showToast('Desglose Efectivo / Transferencia guardado.');
+        const syncedDates = Array.isArray(savedData?.syncedNextTurnosDates) && savedData.syncedNextTurnosDates.length > 0
+          ? ` (${savedData.syncedNextTurnosDates.join(', ')})`
+          : '';
+        const syncSuffix = savedData?.syncedNextTurnosCount > 0
+          ? ` — También actualizado en ${savedData.syncedNextTurnosCount > 1 ? 'los siguientes turnos' : 'el siguiente turno'}${syncedDates}`
+          : '';
+        if (!isSilent) showToast(`Desglose Efectivo / Transferencia guardado.${syncSuffix}`);
         fetchAppointments(true);
         return true;
       } else if (res.status === 401) {
@@ -3581,7 +3603,14 @@ export default function AgendaPage() {
 
         setIsEditing(false);
         setIsDetailsOpen(true);
-        showToast('Turno guardado con éxito.');
+        const editSyncDates = Array.isArray(updatedData?.syncedNextTurnosDates) && updatedData.syncedNextTurnosDates.length > 0
+          ? ` (${updatedData.syncedNextTurnosDates.join(', ')})`
+          : '';
+        showToast(
+          updatedData?.syncedNextTurnosCount > 0
+            ? `Turno guardado con éxito. Método de pago sincronizado en el siguiente turno${editSyncDates}.`
+            : 'Turno guardado con éxito.'
+        );
         setSelectedTurno(prev => {
           if (!prev) return null;
           if (updatedData && updatedData.id) {
@@ -7056,19 +7085,29 @@ export default function AgendaPage() {
                                   <option value="AMBOS">🔀 Ambos</option>
                                 </select>
                               </div>
-                              {(tempMetodoPago || 'TRANSFERENCIA') !== (selectedTurno.metodoPago || 'TRANSFERENCIA') && (tempMetodoPago !== 'AMBOS') && (
-                                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                                  <button
-                                    type="button"
-                                    disabled={savingMetodoPago}
-                                    onClick={() => handleSaveMetodoPago(false)}
-                                    className="btn btn-primary"
-                                    style={{ fontSize: '0.75rem', padding: '0.32rem 0.8rem', backgroundColor: '#2e7d32', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer', fontWeight: 700, touchAction: 'manipulation' }}
-                                  >
-                                    {savingMetodoPago ? '⏳ Guardando...' : '💾 Guardar Método de Pago'}
-                                  </button>
-                                </div>
-                              )}
+                              {(tempMetodoPago || 'TRANSFERENCIA') !== (selectedTurno.metodoPago || 'TRANSFERENCIA') && (tempMetodoPago !== 'AMBOS') && (() => {
+                                const todayArgIso = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+                                const selFechaIso = selectedTurno?.fecha ? new Date(selectedTurno.fecha).toISOString().split('T')[0] : '';
+                                const willSyncNext = Boolean(selFechaIso && selFechaIso === todayArgIso && clientFutureTurnos.length > 0);
+                                return (
+                                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.25rem' }}>
+                                    <button
+                                      type="button"
+                                      disabled={savingMetodoPago}
+                                      onClick={() => handleSaveMetodoPago(false)}
+                                      className="btn btn-primary"
+                                      style={{ fontSize: '0.75rem', padding: '0.32rem 0.8rem', backgroundColor: '#2e7d32', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer', fontWeight: 700, touchAction: 'manipulation' }}
+                                    >
+                                      {savingMetodoPago ? '⏳ Guardando...' : '💾 Guardar Método de Pago'}
+                                    </button>
+                                    {willSyncNext && (
+                                      <span style={{ fontSize: '0.68rem', color: '#166534', fontWeight: 600, textAlign: 'right' }}>
+                                        ↪️ Turno de hoy: también actualizará el siguiente turno agendado
+                                      </span>
+                                    )}
+                                  </div>
+                                );
+                              })()}
                             </div>
 
                             {/* Desglose de Pago Dividido "Ambos" (Efectivo + Transferencia) - D-151 / D-201 */}
@@ -7147,19 +7186,29 @@ export default function AgendaPage() {
                                         <span>Total ingresado: ${sumSplit.toLocaleString('es-AR')}</span>
                                         <span>{matches ? '✓ Coincide con el total' : `Faltan/Sobran $${Math.abs(totalACobrarSesion - sumSplit).toLocaleString('es-AR')}`}</span>
                                       </div>
-                                      {isSplitDirty && (
-                                        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '0.25rem' }}>
-                                          <button
-                                            type="button"
-                                            disabled={savingSplitPago}
-                                            onClick={() => handleSaveSplitPago(false)}
-                                            className="btn btn-primary"
-                                            style={{ fontSize: '0.76rem', padding: '0.35rem 0.85rem', backgroundColor: '#2e7d32', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer', fontWeight: 700, touchAction: 'manipulation' }}
-                                          >
-                                            {savingSplitPago ? '⏳ Guardando...' : '💾 Guardar Desglose'}
-                                          </button>
-                                        </div>
-                                      )}
+                                      {isSplitDirty && (() => {
+                                        const todayArgIso = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+                                        const selFechaIso = selectedTurno?.fecha ? new Date(selectedTurno.fecha).toISOString().split('T')[0] : '';
+                                        const willSyncNext = Boolean(selFechaIso && selFechaIso === todayArgIso && clientFutureTurnos.length > 0);
+                                        return (
+                                          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.25rem', marginTop: '0.25rem' }}>
+                                            <button
+                                              type="button"
+                                              disabled={savingSplitPago}
+                                              onClick={() => handleSaveSplitPago(false)}
+                                              className="btn btn-primary"
+                                              style={{ fontSize: '0.76rem', padding: '0.35rem 0.85rem', backgroundColor: '#2e7d32', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer', fontWeight: 700, touchAction: 'manipulation' }}
+                                            >
+                                              {savingSplitPago ? '⏳ Guardando...' : '💾 Guardar Desglose'}
+                                            </button>
+                                            {willSyncNext && (
+                                              <span style={{ fontSize: '0.68rem', color: '#166534', fontWeight: 600, textAlign: 'right' }}>
+                                                ↪️ Turno de hoy: también actualizará el siguiente turno agendado
+                                              </span>
+                                            )}
+                                          </div>
+                                        );
+                                      })()}
                                     </>
                                   );
                                 })()}
@@ -7305,6 +7354,11 @@ export default function AgendaPage() {
                                               {isFarthest && (
                                                 <span style={{ fontSize: '0.66rem', backgroundColor: '#e0e7ff', color: '#3730a3', padding: '2px 6px', borderRadius: '4px', fontWeight: 700, whiteSpace: 'nowrap' }}>
                                                   Más lejano
+                                                </span>
+                                              )}
+                                              {ft.metodoPago && (
+                                                <span style={{ fontSize: '0.66rem', backgroundColor: '#f1f5f9', color: '#334155', padding: '2px 6px', borderRadius: '4px', fontWeight: 700, whiteSpace: 'nowrap', border: '1px solid #e2e8f0' }}>
+                                                  {ft.metodoPago === 'EFECTIVO' ? '💵 Efectivo' : ft.metodoPago === 'AMBOS' ? '🔀 Ambos' : '🏦 Transf.'}
                                                 </span>
                                               )}
                                             </div>

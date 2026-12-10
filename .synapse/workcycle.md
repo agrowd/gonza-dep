@@ -3704,3 +3704,26 @@ Gonzalo Siri reportó en WhatsApp (`media_1794880228474_3af04c0b.jpg`): *"Turnos
 - [x] Diagnosticar por qué en `/admin/gastos` → Categorías no se veían las categorías en celular (`.tableContainer { display: none !important }` en móvil sin vista `.mobileGastosList`) y agregar tarjetas móviles táctiles con color, nombre, contador y botones `✏️`/`🗑️` en `src/app/admin/gastos/page.js`.
 - [x] Actualizar `getZonasRealizadasSummary` en `src/app/admin/agenda/page.js` para mostrar y contabilizar también textos libres de `Otros` (ej. `Cicatriz: 4 veces`) en la tabla visual `Zonas realizadas` de la ficha, manteniendo `/api/admin/estadisticas` intacto.
 - [x] Compilar (`npm run build`), pushear a `main` y `staging`, y desplegar Producción (`:3006`) + Staging (`:3008`).
+
+
+### 📝 10 de Diciembre (11:06 - 11:28) — `D-204`: IA de WhatsApp conectada dinámicamente a "2. Elegir Turno"
+- **Pedido de Luciano**: Tras explicarle que la IA tenía fijo el rango `14:00 a 22:00 hs` (lunes a viernes), Luciano rodeó **"2. Elegir Turno (Alta de Turno / Siguiente Turno)"** en `Configuración → Horarios` y pidió: *"Que la IA tome el horario de Elegir turno"*.
+- **Cambios aplicados en `ia-gonzadep` (local `C:\Users\Try Hard\Desktop\Nexte\ia-gonzadep` y VPS `/srv/ia-gonzadep`)**:
+  - Backup preventivo en `/srv/ia-gonzadep/backups_manual/20261210_elegir_turno/`.
+  - `src/lib/scheduleManager.js`: nuevo `getElegirTurnoSchedule()` leyendo en vivo `alta_turno_work_start`, `alta_turno_work_end` y `alta_turno_work_days` desde `Configuracion` (`agenda_db`, actualmente `15:00`, `22:00`, `1,2,3,4,5`), y `getArgentinaDateTimeInfo()` / `checkResponseSchedule()` parametrizados dinámicamente.
+  - `src/lib/contextBuilder.js`: motor de slots de 120 días (`WORK_START`, `WORK_END`, `workDaysSet`), bloqueos de día completo, filtros por franja horaria (incluyendo `isAskingOutsideWorkHours` y soporte futuro si abren por la mañana o sábados/domingos) y todos los textos/prompts (incluida normalización dinámica de `IaConfig.system_prompt` y `out_of_hours_welcome_text`) sincronizados en tiempo real con `Elegir Turno`. Regla de 72 hs hábiles intacta.
+  - `src/lib/outputCleaner.js` y `src/lib/whatsapp.js`: aviso fuera de horario (`ensureOutOfHoursNotice` y fallback de paciente) conectado a `elegirSchedule.scheduleTextShort`.
+- **Verificación en VPS**:
+  - MD5 100% idéntico entre local y VPS en los 4 archivos.
+  - `npm run build` compiló 13/13 páginas y todas las rutas API limpiamente en 14.0s.
+  - `pm2 restart ia-gonzadep` online (`gonzalo-agenda` y `gonzalo-agenda-staging` intactos).
+  - Test en vivo contra `agenda_db` con `"Tenes algún turno para las 14 horas? Cuerpo completo"`: `minSlotMin: 900` (`15:00`), `0` slots antes de `15:00` en 120 días, `Martes 19 de enero` ofrece `16:10, 16:30, 17:30` (ya no `14:00`), días vacíos de enero arrancan en `15:00`, y el prompt del sistema refleja `lunes a viernes de 15:00 a 22:00 hs` sin rastros de `14:00 a 22:00`.
+
+
+### 📝 10 de Diciembre (11:46 - 12:00) — `D-205`: Sincronización de Método de Pago al Siguiente Turno (solo turnos de hoy)
+- **Pedido de Luciano**: Al modificar `💳 Método de Pago` en la ficha de un turno de **hoy**, sincronizar automáticamente el método en el siguiente turno agendado del cliente (para no tener que entrar a los 2 turnos y mantener cuadrada la caja `Efectivo` / `Transferencia` del día), dejando intactos los turnos viejos (pasados) y futuros.
+- **Cambios implementados**:
+  - `src/app/api/admin/turnos/[id]/route.js`: lógica de propagación condicionada a `(metodoChanged || ambosSplitChanged) && targetFechaIso === todayArgIso` (hora Argentina `America/Argentina/Buenos_Aires`). Prioriza futuros creados hoy / marcados en `senasCobradasIds`, con fallback al siguiente turno inmediato; para `AMBOS` propaga el remanente exacto de efectivo/transferencia luego del saldo del turno actual. Devuelve `syncedNextTurnosCount` y `syncedNextTurnosDates` + `cliente.turnos` actualizado.
+  - `src/app/api/admin/turnos/route.js`: agregado `metodoPago: true` en `cliente.turnos.select`.
+  - `src/app/admin/agenda/page.js`: aviso visual `↪️ Turno de hoy: también actualizará el siguiente turno agendado` bajo `💾 Guardar Método de Pago` y `💾 Guardar Desglose` solo cuando el turno es de hoy y tiene siguiente turno, badge de método de pago en las tarjetas de *Siguiente turno agendado* y toast de confirmación indicando la fecha sincronizada.
+- **Verificación**: `npm run build` local exitoso (31/31 rutas compiladas sin errores).

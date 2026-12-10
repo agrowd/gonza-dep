@@ -2757,3 +2757,17 @@
   1. **Gastos → Categorías invisible en celular**: `.tableContainer` se ocultaba en `<= 768px` sin bloque móvil alternativo. Se agregó vista de tarjetas `.mobileGastosList` con color, nombre, cantidad de gastos y botones táctiles `✏️` / `🗑️` en `src/app/admin/gastos/page.js`.
   2. **`Zonas realizadas` sin comentarios de `Otros` (ej. `Cicatriz: 4 veces`)**: Se actualizó `getZonasRealizadasSummary` en `src/app/admin/agenda/page.js` para contar también los comentarios libres de `Otros` en esa tabla visual, sin tocar `/api/admin/estadisticas` (las estadísticas siguen ignorándolos).
   3. **Consulta de horarios de la IA (`14:00`)**: Ya respondida el 09/12 (sin cambios según indicó Luciano).
+
+
+---
+## 2026-12-10 11:28 — Conexión dinámica de la IA de WhatsApp a "2. Elegir Turno" (D-204)
+- **Usuario**: Envió captura de Luciano respondiendo sobre el horario de la IA (*"Que la IA tome el horario de Elegir turno"*) y pidió: *"Hace esto tambien que me hiciste decirle"*.
+- **Acción realizada**: Se actualizó `ia-gonzadep` (`scheduleManager.js`, `contextBuilder.js`, `outputCleaner.js`, `whatsapp.js`) en local y VPS (`/srv/ia-gonzadep`, con backup previo en `/srv/ia-gonzadep/backups_manual/20261210_elegir_turno/`) para leer en tiempo real `alta_turno_work_start`, `alta_turno_work_end` y `alta_turno_work_days` desde la tabla `Configuracion` de `agenda_db` (hoy `15:00` a `22:00`, Lunes a Viernes). Se sincronizaron tanto el motor de disponibilidad (120 días) como todos los textos/prompts/avisos fuera de horario (incluyendo normalización dinámica de `IaConfig.system_prompt` y `out_of_hours_welcome_text`), dejando intacta la regla de 72 hs hábiles.
+- **Verificación**: `npm run build` OK, `pm2 restart ia-gonzadep` OK, y test en vivo sobre `agenda_db` confirmando `minSlot = 15:00` (`0` turnos a las `14:00` en todo el horizonte de 120 días) y prompt actualizado a `15:00 a 22:00 hs`.
+
+
+---
+## 2026-12-10 11:58 — Propagación automática de Método de Pago al siguiente turno solo en turnos de hoy (D-205)
+- **Usuario**: Envió captura de la ficha de `Joel Perman` remarcando `💳 Método de Pago` y pidió que, al cambiar el método de pago en un turno de hoy, se actualice automáticamente el siguiente turno agendado del cliente (pero nunca si el turno editado es viejo/anterior).
+- **Acción realizada**: Se implementó en `src/app/api/admin/turnos/[id]/route.js`, `src/app/api/admin/turnos/route.js` y `src/app/admin/agenda/page.js`. Solo cuando `targetFechaIso === todayArgIso` (hora Argentina) y el método de pago cambió realmente, se actualiza automáticamente el siguiente turno activo del cliente (priorizando los creados hoy / tildados en `senasCobradasIds`, o el siguiente inmediato; con soporte exacto para `EFECTIVO`, `TRANSFERENCIA` y desglose `AMBOS`). Turnos viejos o futuros quedan estrictamente aislados.
+- **Verificación**: `npm run build` 31/31 rutas OK; commit + push a `main` y `staging` y deploy en VPS Producción (`:3006`) y Staging (`:3008`).

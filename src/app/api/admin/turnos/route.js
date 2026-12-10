@@ -219,7 +219,8 @@ export async function GET(request) {
                 valorTotal: true,
                 valorSeña: true,
                 saldoPendiente: true,
-                senasCobradasIds: true
+                senasCobradasIds: true,
+                metodoPago: true
               },
               orderBy: { fecha: 'desc' }
             }

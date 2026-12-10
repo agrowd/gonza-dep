@@ -148,7 +148,8 @@ export async function GET(request, { params }) {
                 valorTotal: true,
                 valorSeña: true,
                 saldoPendiente: true,
-                senasCobradasIds: true
+                senasCobradasIds: true,
+                metodoPago: true
               },
               orderBy: { fecha: 'desc' }
             }
@@ -774,7 +775,8 @@ export async function PUT(request, { params }) {
                 valorTotal: true,
                 valorSeña: true,
                 saldoPendiente: true,
-                senasCobradasIds: true
+                senasCobradasIds: true,
+                metodoPago: true
               },
               orderBy: { fecha: 'desc' }
             }
@@ -810,6 +812,141 @@ export async function PUT(request, { params }) {
         }
       }
     });
+
+    let syncedNextTurnosCount = 0;
+    let syncedNextTurnosDates = [];
+
+    if (body.metodoPago !== undefined && updatedTurno.estado !== 'BLOQUEADO' && oldTurn.clienteId) {
+      const prevMetodo = String(oldTurn.metodoPago || 'TRANSFERENCIA').toUpperCase();
+      const newMetodo = String(body.metodoPago || 'TRANSFERENCIA').toUpperCase();
+      const prevEf = Number(oldTurn.montoEfectivo || 0);
+      const prevTr = Number(oldTurn.montoTransferencia || 0);
+      const newEf = updateData.montoEfectivo !== undefined ? Number(updateData.montoEfectivo) : prevEf;
+      const newTr = updateData.montoTransferencia !== undefined ? Number(updateData.montoTransferencia) : prevTr;
+
+      const metodoChanged = newMetodo !== prevMetodo;
+      const ambosSplitChanged = newMetodo === 'AMBOS' && (newEf !== prevEf || newTr !== prevTr);
+
+      const todayArgIso = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Argentina/Buenos_Aires',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+      }).format(new Date());
+
+      // Regla D-205: Propagar cambio de método de pago al siguiente turno SOLO si el turno editado es de HOY (hora Argentina).
+      // Si es un turno viejo (pasado) o futuro, NO tocar ningún otro turno.
+      if ((metodoChanged || ambosSplitChanged) && targetFechaIso === todayArgIso) {
+        try {
+          const currentStartMin = timeToMinutes(updatedTurno.horaInicio || '00:00');
+          const activeFutureCandidates = await prisma.turno.findMany({
+            where: {
+              clienteId: oldTurn.clienteId,
+              id: { not: updatedTurno.id },
+              estado: { in: ['SEÑADO', 'REPROGRAMADO', 'PENDIENTE_AUTORIZACION', 'PENDIENTE_PAGO'] },
+              fecha: { gte: new Date(`${todayArgIso}T00:00:00.000Z`) }
+            },
+            orderBy: [
+              { fecha: 'asc' },
+              { horaInicio: 'asc' }
+            ],
+            select: {
+              id: true,
+              fecha: true,
+              horaInicio: true,
+              createdAt: true,
+              valorSeña: true,
+              metodoPago: true
+            }
+          });
+
+          const strictlyNextTurnos = activeFutureCandidates.filter(t => {
+            const tIso = toUtcDateStr(t.fecha);
+            if (tIso > targetFechaIso) return true;
+            if (tIso === targetFechaIso) return timeToMinutes(t.horaInicio || '00:00') > currentStartMin;
+            return false;
+          });
+
+          if (strictlyNextTurnos.length > 0) {
+            const startTodayArg = new Date(`${todayArgIso}T00:00:00.000-03:00`);
+            const endTodayArg = new Date(`${todayArgIso}T23:59:59.999-03:00`);
+            const checkedSenasIds = new Set(
+              String(updatedTurno.senasCobradasIds || '')
+                .split(',')
+                .map(s => s.trim())
+                .filter(Boolean)
+            );
+
+            // Priorizar los turnos siguientes creados hoy o tildados para cobrar hoy; si no, el siguiente turno inmediato.
+            const createdOrCheckedToday = strictlyNextTurnos.filter(t => {
+              const cAt = t.createdAt ? new Date(t.createdAt) : null;
+              const createdToday = Boolean(cAt && cAt >= startTodayArg && cAt <= endTodayArg);
+              return createdToday || checkedSenasIds.has(t.id);
+            });
+
+            const targetsToSync = createdOrCheckedToday.length > 0
+              ? createdOrCheckedToday
+              : [strictlyNextTurnos[0]];
+
+            const syncedIdsSet = new Set(targetsToSync.map(t => t.id));
+
+            if (newMetodo === 'AMBOS') {
+              const vTotal = Number(updatedTurno.valorTotal || 0);
+              const vSena = Number(updatedTurno.valorSeña || 0);
+              const senaExcedente = Math.max(0, vSena - vTotal);
+              const dineroAFavorFresco = Math.max(0, Number(updatedTurno.dineroAFavor || 0) - senaExcedente);
+              const saldoCobradoHoy = Math.max(0, vTotal - vSena) + dineroAFavorFresco;
+
+              const efUsadoHoy = Math.min(saldoCobradoHoy, newEf > 0 ? newEf : Math.max(0, saldoCobradoHoy - newTr));
+              const trUsadoHoy = Math.max(0, saldoCobradoHoy - efUsadoHoy);
+              let remEf = Math.max(0, newEf - efUsadoHoy);
+              let remTr = Math.max(0, newTr - trUsadoHoy);
+
+              for (const nextT of targetsToSync) {
+                const nextSena = Math.max(0, Number(nextT.valorSeña || 0));
+                let nextEf = 0;
+                let nextTr = 0;
+                if (remEf + remTr > 0 && nextSena > 0) {
+                  nextEf = Math.min(nextSena, remEf);
+                  nextTr = Math.min(Math.max(0, nextSena - nextEf), remTr);
+                  remEf = Math.max(0, remEf - nextEf);
+                  remTr = Math.max(0, remTr - nextTr);
+                }
+                await prisma.turno.update({
+                  where: { id: nextT.id },
+                  data: {
+                    metodoPago: 'AMBOS',
+                    montoEfectivo: nextEf,
+                    montoTransferencia: nextTr
+                  }
+                });
+              }
+            } else {
+              await prisma.turno.updateMany({
+                where: { id: { in: targetsToSync.map(t => t.id) } },
+                data: {
+                  metodoPago: newMetodo,
+                  montoEfectivo: 0,
+                  montoTransferencia: 0
+                }
+              });
+            }
+
+            if (Array.isArray(updatedTurno.cliente?.turnos)) {
+              updatedTurno.cliente.turnos = updatedTurno.cliente.turnos.map(t =>
+                syncedIdsSet.has(t.id) ? { ...t, metodoPago: newMetodo } : t
+              );
+            }
+
+            syncedNextTurnosCount = targetsToSync.length;
+            syncedNextTurnosDates = targetsToSync.map(t => toDisplayDateStr(t.fecha));
+            console.log(`[Turno PUT metodoPago sync D-205] turno=${updatedTurno.id} fecha=${targetFechaIso} metodo=${newMetodo} synced=${targetsToSync.map(t => t.id).join(',')}`);
+          }
+        } catch (syncErr) {
+          console.error('[Turno PUT metodoPago sync D-205] Error propagando metodoPago al siguiente turno:', syncErr);
+        }
+      }
+    }
 
     if (updatedTurno.estado === 'BLOQUEADO') {
       console.log('Skipping all notifications for blocked slots.');
@@ -1160,7 +1297,11 @@ export async function PUT(request, { params }) {
       }
     }
 
-    const response = NextResponse.json(updatedTurno);
+    const response = NextResponse.json({
+      ...updatedTurno,
+      syncedNextTurnosCount,
+      syncedNextTurnosDates
+    });
     const isHttps = request.headers.get('x-forwarded-proto') === 'https' || request.url.startsWith('https:');
     setSessionCookie(response, sessionCookie.value, isHttps);
     return response;
