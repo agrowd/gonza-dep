@@ -233,33 +233,52 @@ export async function sendWhatsAppMessage(phone, text) {
     }
   }
 
-  // 2. Relay via ia-gonzadep (port 3007)
-  try {
-    const normalizedTarget = normalizeWhatsApp(phone) || (phone || '').replace(/\D/g, '');
-    console.log(`[WhatsApp Relay] Relaying message for ${phone} (target: ${normalizedTarget}) to ${IA_RELAY_BASE_URL}/api/whatsapp/send...`);
-    const res = await fetch(`${IA_RELAY_BASE_URL}/api/whatsapp/send`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ target: normalizedTarget, message: text }),
-      signal: AbortSignal.timeout(20000)
-    });
+  // 2. Relay via ia-gonzadep (port 3007) con 1 reintento automático ante reconexión momentánea del socket (D-206)
+  const normalizedTarget = normalizeWhatsApp(phone) || (phone || '').replace(/\D/g, '');
+  let lastRelayErr = null;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      console.log(`[WhatsApp Relay] Relaying message for ${phone} (target: ${normalizedTarget}, intento ${attempt}/2) to ${IA_RELAY_BASE_URL}/api/whatsapp/send...`);
+      const res = await fetch(`${IA_RELAY_BASE_URL}/api/whatsapp/send`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ target: normalizedTarget, message: text }),
+        signal: AbortSignal.timeout(35000)
+      });
 
-    if (!res.ok) {
-      const errData = await res.json().catch(() => ({}));
-      throw new Error(errData.error || `HTTP ${res.status} desde servicio de WhatsApp relay`);
-    }
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        const errMsg = errData.error || `HTTP ${res.status} desde servicio de WhatsApp relay`;
+        const isTransient = res.status >= 500 || /reconectando|inestable|no disponible|inicializ|timeout|socket/i.test(errMsg);
+        if (attempt === 1 && isTransient) {
+          console.warn(`[WhatsApp Relay] Error transitorio en intento 1 (${errMsg}). Reintentando en 4.5s...`);
+          await new Promise((r) => setTimeout(r, 4500));
+          continue;
+        }
+        throw new Error(errMsg);
+      }
 
-    const data = await res.json();
-    globalThis.whatsappRelayStatus = 'CONNECTED';
-    console.log(`[WhatsApp Relay] Message sent successfully via ia-gonzadep:`, data);
-    return data;
-  } catch (relayErr) {
-    console.error(`[WhatsApp Relay] Relay failed:`, relayErr.message);
-    if (globalThis.whatsappStatus === 'CONNECTED' || globalThis.whatsappRelayStatus === 'CONNECTED') {
-      throw new Error(`No se pudo entregar el mensaje al número ${phone} (${relayErr.message}). Verificá el formato del número en la ficha del cliente.`);
+      const data = await res.json();
+      globalThis.whatsappRelayStatus = 'CONNECTED';
+      console.log(`[WhatsApp Relay] Message sent successfully via ia-gonzadep:`, data);
+      return data;
+    } catch (relayErr) {
+      lastRelayErr = relayErr;
+      const isTransientErr = /reconectando|inestable|no disponible|inicializ|timeout|aborted|fetch failed|ECONNRESET|socket/i.test(relayErr?.message || '');
+      if (attempt === 1 && isTransientErr) {
+        console.warn(`[WhatsApp Relay] Excepción transitoria en intento 1 (${relayErr.message}). Reintentando en 4.5s...`);
+        await new Promise((r) => setTimeout(r, 4500));
+        continue;
+      }
+      break;
     }
-    throw new Error(`El servicio de WhatsApp no está conectado (Local: ${globalThis.whatsappStatus}, Relay: ${relayErr.message})`);
   }
+
+  console.error(`[WhatsApp Relay] Relay failed:`, lastRelayErr?.message);
+  if (globalThis.whatsappStatus === 'CONNECTED' || globalThis.whatsappRelayStatus === 'CONNECTED') {
+    throw new Error(`No se pudo entregar el mensaje al número ${phone} (${lastRelayErr?.message}). Verificá el formato del número o reintentá en unos segundos.`);
+  }
+  throw new Error(`El servicio de WhatsApp no está conectado (Local: ${globalThis.whatsappStatus}, Relay: ${lastRelayErr?.message})`);
 }
 
 export async function sendWhatsAppMedia(phone, { relativeUrl, caption = '' }) {

@@ -3339,23 +3339,31 @@ function ClientesPageContent() {
               </div>
 
               {/* Status Badge */}
-              <div style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.5rem',
-                padding: '0.5rem 0.75rem',
-                borderRadius: '6px',
-                backgroundColor: wppConnectionStatus === 'CONNECTED' ? 'rgba(34, 197, 94, 0.15)' : 'rgba(239, 68, 68, 0.15)',
-                border: `1px solid ${wppConnectionStatus === 'CONNECTED' ? '#22c55e' : '#ef4444'}`,
-                fontSize: '0.82rem'
-              }}>
-                <span>{wppConnectionStatus === 'CONNECTED' ? '🟢' : '🔴'}</span>
-                <span style={{ color: wppConnectionStatus === 'CONNECTED' ? '#86efac' : '#fca5a5', fontWeight: 600 }}>
-                  {wppConnectionStatus === 'CONNECTED' 
-                    ? 'Servicio de WhatsApp Conectado y Listo' 
-                    : 'Servicio de WhatsApp Desconectado (Vincula el QR en Notificaciones)'}
-                </span>
-              </div>
+              {(() => {
+                const isConnected = wppConnectionStatus === 'CONNECTED';
+                const isReconnecting = wppConnectionStatus === 'INITIALIZING' || wppConnectionStatus === 'AUTHENTICATED';
+                return (
+                  <div style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.5rem',
+                    padding: '0.5rem 0.75rem',
+                    borderRadius: '6px',
+                    backgroundColor: isConnected ? 'rgba(34, 197, 94, 0.15)' : (isReconnecting ? 'rgba(245, 158, 11, 0.15)' : 'rgba(239, 68, 68, 0.15)'),
+                    border: `1px solid ${isConnected ? '#22c55e' : (isReconnecting ? '#f59e0b' : '#ef4444')}`,
+                    fontSize: '0.82rem'
+                  }}>
+                    <span>{isConnected ? '🟢' : (isReconnecting ? '🟡' : '🔴')}</span>
+                    <span style={{ color: isConnected ? '#15803d' : (isReconnecting ? '#b45309' : '#dc2626'), fontWeight: 600 }}>
+                      {isConnected
+                        ? 'Servicio de WhatsApp Conectado y Listo'
+                        : (isReconnecting
+                            ? 'WhatsApp reconectando automáticamente... aguardá unos segundos'
+                            : 'Servicio de WhatsApp Desconectado (Vincula el QR en Notificaciones)')}
+                    </span>
+                  </div>
+                );
+              })()}
 
               <div className={styles.inputGroup}>
                 <label className={styles.inputLabel} style={{ fontWeight: 600 }}>
@@ -3419,6 +3427,17 @@ function ClientesPageContent() {
                       onChange={(e) => setResendWppType(e.target.value)}
                     />
                     <span><strong>🔄 Turno Reprogramado</strong> (Aviso oficial con nueva fecha y horario)</span>
+                  </label>
+
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', fontSize: '0.88rem', color: 'var(--text-primary)', cursor: 'pointer', backgroundColor: resendWppType === 'CANCELADO' ? 'rgba(239, 68, 68, 0.12)' : 'transparent', padding: '0.5rem 0.75rem', borderRadius: '6px', border: '1px solid', borderColor: resendWppType === 'CANCELADO' ? '#ef4444' : 'var(--border-color)' }}>
+                    <input
+                      type="radio"
+                      name="clientWppType"
+                      value="CANCELADO"
+                      checked={resendWppType === 'CANCELADO'}
+                      onChange={(e) => setResendWppType(e.target.value)}
+                    />
+                    <span><strong>❌ Turno Cancelado</strong> (Aviso oficial de cancelación con estado de seña)</span>
                   </label>
                 </div>
               </div>

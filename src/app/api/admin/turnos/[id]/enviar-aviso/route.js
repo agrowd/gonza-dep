@@ -3,7 +3,7 @@ import { cookies } from 'next/headers';
 import { verifySessionToken } from '@/lib/auth.js';
 import prisma from '@/lib/db.js';
 import { sendReminder7DaysEmail, sendConfirmationEmail, sendReceiptEmail, applyEmailTemplatePlaceholdersPlain } from '@/lib/email.js';
-import { sendWhatsAppMessage, sendNewClientWelcomeImages, parseTemplate, getWhatsAppStatus, checkRelayStatus } from '@/lib/whatsapp.js';
+import { sendWhatsAppMessage, sendNewClientWelcomeImages, parseTemplate, getWhatsAppStatus, checkRelayStatus, formatCurrencyArs } from '@/lib/whatsapp.js';
 
 export async function POST(request, { params }) {
   try {
@@ -50,12 +50,23 @@ export async function POST(request, { params }) {
         return NextResponse.json({ error: 'El cliente no tiene un número de WhatsApp registrado' }, { status: 400 });
       }
 
-      // Check WhatsApp connection (locally or via relay)
-      await checkRelayStatus();
-      const wppStatus = getWhatsAppStatus();
+      // Check WhatsApp connection freshly via relay (waiting briefly if auto-reconnecting)
+      await checkRelayStatus(true);
+      let wppStatus = getWhatsAppStatus();
+      if (wppStatus.status === 'INITIALIZING' || wppStatus.status === 'AUTHENTICATED') {
+        for (let i = 0; i < 6; i++) {
+          await new Promise((r) => setTimeout(r, 2500));
+          await checkRelayStatus(true);
+          wppStatus = getWhatsAppStatus();
+          if (wppStatus.status === 'CONNECTED') break;
+        }
+      }
       if (wppStatus.status !== 'CONNECTED') {
+        const isReconnecting = wppStatus.status === 'INITIALIZING' || wppStatus.status === 'AUTHENTICATED';
         return NextResponse.json({ 
-          error: 'El servicio de WhatsApp no está conectado. Por favor, vincula el código QR en Notificaciones antes de reenviar.' 
+          error: isReconnecting
+            ? 'WhatsApp se está reconectando automáticamente en este momento. Aguardá unos segundos y volvé a intentar.'
+            : 'El servicio de WhatsApp no está conectado. Por favor, vincula el código QR en Notificaciones antes de reenviar.'
         }, { status: 503 });
       }
 
@@ -93,6 +104,24 @@ export async function POST(request, { params }) {
         const defaultResched = "¡Hola [Nombre]! Tu turno fue reprogramado con éxito para el día [FechaTurno] a las [Horario] para [Zonas]. Recordá venir afeitado al ras. ¡Te esperamos!";
         const template = reschedConfig?.value || defaultResched;
         rawMessage = parseTemplate(template, turno.cliente, turno, address);
+      } else if (tipo === 'CANCELADO') {
+        const wppCancelConfig = await prisma.configuracion.findUnique({ where: { key: 'wtsp_cancellation_template' } });
+        const señaNumWpp = Number(turno.valorSeña || 0);
+        const señaFormattedWpp = formatCurrencyArs(señaNumWpp);
+        const defaultCancelTpl = "¡Hola [Nombre]! Te informamos que tu turno para el día [Día] [FechaTurno] a las [Horario] fue cancelado.\n\nPara agendar un nuevo turno, podés consultar todos los días y horarios disponibles directamente desde nuestro link de autogestión:\nhttps://agenda.depilacionparahombres.com";
+        let templateVal = wppCancelConfig?.value || defaultCancelTpl;
+        if (turno.señaEstado === 'CONSERVADA' && señaNumWpp > 0) {
+          templateVal = `¡Hola [Nombre]! Te informamos que tu turno para el día [FechaTurno] a las [Horario] fue cancelado. Tu seña de ${señaFormattedWpp} queda registrada A TU FAVOR para tu próxima sesión. Comunicate con nosotros cuando desees coordinar tu nueva cita. ¡Saludos!`;
+        } else if (turno.señaEstado === 'PERDIDA' && señaNumWpp > 0 && !/seña|reten|pierd|reembols/i.test(templateVal)) {
+          const lossParagraph = `Tené en cuenta que, de acuerdo a nuestras políticas de reserva y cancelación, la seña abonada de ${señaFormattedWpp} se pierde y no es reembolsable.`;
+          const ctaMatch = templateVal.match(/\n\s*(Para agendar|Si dese[aá]s|Pod[eé]s|https?:\/\/)/i);
+          if (ctaMatch && ctaMatch.index !== undefined) {
+            templateVal = `${templateVal.slice(0, ctaMatch.index).trimEnd()}\n\n${lossParagraph}\n\n${templateVal.slice(ctaMatch.index).trimStart()}`;
+          } else {
+            templateVal = `${templateVal.trimEnd()}\n\n${lossParagraph}`;
+          }
+        }
+        rawMessage = parseTemplate(templateVal, turno.cliente, turno, address);
       } else {
         // Default: RECORDATORIO_48H / RECORDATORIO
         const remConfig = await prisma.configuracion.findUnique({ where: { key: 'wtsp_reminder_template' } });

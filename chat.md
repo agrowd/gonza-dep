@@ -2771,3 +2771,10 @@
 - **Usuario**: Envió captura de la ficha de `Joel Perman` remarcando `💳 Método de Pago` y pidió que, al cambiar el método de pago en un turno de hoy, se actualice automáticamente el siguiente turno agendado del cliente (pero nunca si el turno editado es viejo/anterior).
 - **Acción realizada**: Se implementó en `src/app/api/admin/turnos/[id]/route.js`, `src/app/api/admin/turnos/route.js` y `src/app/admin/agenda/page.js`. Solo cuando `targetFechaIso === todayArgIso` (hora Argentina) y el método de pago cambió realmente, se actualiza automáticamente el siguiente turno activo del cliente (priorizando los creados hoy / tildados en `senasCobradasIds`, o el siguiente inmediato; con soporte exacto para `EFECTIVO`, `TRANSFERENCIA` y desglose `AMBOS`). Turnos viejos o futuros quedan estrictamente aislados.
 - **Verificación**: `npm run build` 31/31 rutas OK; commit + push a `main` y `staging` y deploy en VPS Producción (`:3006`) y Staging (`:3008`).
+
+
+---
+## 2026-12-14 10:48 — Diagnóstico forense WhatsApp de Cancelación y blindaje D-206 / ERR-80
+- **Usuario**: Envió captura de Gonzalo reportando que al cancelar un turno (Tomas Hipperdinger, 10:20 AM) salió el mail pero no el WhatsApp, y al intentar reenviar desde la Agenda figuró desconectado.
+- **Diagnóstico**: A las `10:20:34` el socket de WhatsApp Web en `ia-gonzadep` estaba en `OPENING` y aceptó un envío `ack: 0` justo antes de que el watchdog reiniciara Chromium (`10:22:18`). Justo en esos 22 segundos de reconexión (`INITIALIZING`), Gonzalo abrió Reenviar y el cartel de la Agenda lo mostró como "Desconectado". A las `10:22:43` ya estaba `CONNECTED` nuevamente.
+- **Fix aplicado (`D-206`)**: Validación real de `client.getState()` previa al envío y espera ante reconexión en `ia-gonzadep/src/lib/whatsapp.js`, reintento automático en el relay de `gonzalo-dep`, distinción visual `🟡 Reconectando automáticamente...` + auto-polling en modal/sidebar, y nueva opción `❌ Turno Cancelado` en *Reenviar WhatsApp*.

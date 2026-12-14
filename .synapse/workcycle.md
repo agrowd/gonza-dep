@@ -3727,3 +3727,9 @@ Gonzalo Siri reportó en WhatsApp (`media_1794880228474_3af04c0b.jpg`): *"Turnos
   - `src/app/api/admin/turnos/route.js`: agregado `metodoPago: true` en `cliente.turnos.select`.
   - `src/app/admin/agenda/page.js`: aviso visual `↪️ Turno de hoy: también actualizará el siguiente turno agendado` bajo `💾 Guardar Método de Pago` y `💾 Guardar Desglose` solo cuando el turno es de hoy y tiene siguiente turno, badge de método de pago en las tarjetas de *Siguiente turno agendado* y toast de confirmación indicando la fecha sincronizada.
 - **Verificación**: `npm run build` local exitoso (31/31 rutas compiladas sin errores).
+
+
+### 📝 14 de Diciembre (10:31 - 10:50) — `D-206` / `ERR-80`: Diagnóstico forense y blindaje de WhatsApp (Cancelación Tomas Hipperdinger + Modal Reenviar)
+- **Incidente reportado**: Gonzalo canceló el turno de *Tomas Hipperdinger* (`Martes 15/12 20:00`) a las `10:20:27 AM`; salió el email (`10:20:29`), pero el WhatsApp nunca llegó y al intentar reenviar a las `10:22:19 AM` le figuró *"Desconectado"* en la Agenda.
+- **Forense VPS**: Confirmado por logs Nginx + PM2 + PostgreSQL que a las `10:20:34` el socket estaba en `OPENING`, devolvió `ack: 0` falso-positivo, y a las `10:22:18` el watchdog reinició Chromium (`INITIALIZING` 22s, volviendo a `CONNECTED` a las `10:22:43`).
+- **Solución aplicada**: `D-206` en `ia-gonzadep/src/lib/whatsapp.js` y `gonzalo-dep` (`whatsapp.js`, `enviar-aviso/route.js`, `agenda/page.js`, `clientes/page.js`, `SidebarNav.js`).
