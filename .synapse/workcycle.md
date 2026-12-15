@@ -3733,3 +3733,18 @@ Gonzalo Siri reportó en WhatsApp (`media_1794880228474_3af04c0b.jpg`): *"Turnos
 - **Incidente reportado**: Gonzalo canceló el turno de *Tomas Hipperdinger* (`Martes 15/12 20:00`) a las `10:20:27 AM`; salió el email (`10:20:29`), pero el WhatsApp nunca llegó y al intentar reenviar a las `10:22:19 AM` le figuró *"Desconectado"* en la Agenda.
 - **Forense VPS**: Confirmado por logs Nginx + PM2 + PostgreSQL que a las `10:20:34` el socket estaba en `OPENING`, devolvió `ack: 0` falso-positivo, y a las `10:22:18` el watchdog reinició Chromium (`INITIALIZING` 22s, volviendo a `CONNECTED` a las `10:22:43`).
 - **Solución aplicada**: `D-206` en `ia-gonzadep/src/lib/whatsapp.js` y `gonzalo-dep` (`whatsapp.js`, `enviar-aviso/route.js`, `agenda/page.js`, `clientes/page.js`, `SidebarNav.js`).
+
+
+
+### 📝 15 de Diciembre (06:15 - 07:00) — `D-207`: Cierre Total de Sesiones Abiertas de Luciano + Controles Permanentes (`gonzalo-dep` + `ia-gonzadep`)
+- **Pedido de Fede / Gonzalo**: Luciano ya no trabaja más con Gonzalo y podría tener ventanas/sesiones abiertas en su celular o acceso en la web/WhatsApp. Fede autorizó el cambio de clave de `gonzalo` a `Gonzalo2027!`.
+- **Auditoría**:
+  - `gonzalo-dep` e `ia-gonzadep` emitían cookies HMAC stateless (90 días / 7 días) sin verificar `Usuario.activo` ni timestamps de revocación en BD.
+  - `ia-gonzadep` tenía backdoors `isMasterPassword` en `src/app/api/auth/login/route.js` y `src/middleware.js` local desfasado respecto al VPS.
+  - En `/admin/usuarios/page.js`, el botón de restablecer clave llamaba a `/api/admin/usuarios/[id]/reset-password` (inexistente).
+- **Implementación**:
+  - **`gonzalo-dep`**: `src/lib/auth.js` (timestamps `iat`, caché TTL 2s, `verifySessionTokenFresh`, `revokeUserSessions`, `revokeAllSessions`, `clearSessionCookie`), nuevo `src/proxy.js` (Next.js 16), `layout.js`, `api/auth/login`, `quick-reauth`, `session`, `api/admin/usuarios/[id]` (auto-revocación en cambios sensibles), nuevo `POST /api/admin/sesiones/revocar`, `SidebarNav.js` (check cada 15s + `focus` + `visibilitychange` + redirect 401 a `/login`), `/admin/usuarios/page.js` (fix reset password + botones `🔒 Cerrar todas las sesiones` y `🔒` por usuario).
+  - **`ia-gonzadep`**: `prisma/schema.prisma` (`activo Boolean @default(true)`), `src/proxy.js` (en reemplazo de `src/middleware.js`), `src/lib/auth.js`, `api/auth/login` (eliminadas backdoors `isMasterPassword` + chequeo `activo`), `api/auth/session`, `components/Sidebar.js` (expulsión automática cada 5s + `focus` / 401).
+- **Verificación**:
+  - `npm run build` OK en `gonzalo-dep` y `ia-gonzadep` (`npx prisma generate` + `next build` limpio con `ƒ Proxy (Middleware)`).
+  - Commit, push (`main` + `staging`), deploy a VPS (`ia-gonzadep` `:3007`, `gonzalo-agenda` `:3006`, `gonzalo-agenda-staging` `:3008`), rotación de `NEXTAUTH_SECRET`, baja de `luciano` + clave nueva `gonzalo`, y verificación HTTP/WhatsApp en vivo.

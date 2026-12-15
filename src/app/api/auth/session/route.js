@@ -1,8 +1,11 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
-import { verifySessionToken, createSessionToken, setSessionCookie } from '@/lib/auth.js';
+import { verifySessionTokenFresh, createSessionToken, setSessionCookie, clearSessionCookie } from '@/lib/auth.js';
+
+export const dynamic = 'force-dynamic';
 
 export async function GET(request) {
+  const isHttps = request?.headers?.get('x-forwarded-proto') === 'https' || request?.url?.startsWith('https:');
   try {
     const cookieStore = await cookies();
     const sessionCookie = cookieStore.get('session');
@@ -11,10 +14,12 @@ export async function GET(request) {
       return NextResponse.json({ authenticated: false });
     }
 
-    const payload = verifySessionToken(sessionCookie.value);
+    const payload = await verifySessionTokenFresh(sessionCookie.value, true);
 
     if (!payload) {
-      return NextResponse.json({ authenticated: false });
+      const res = NextResponse.json({ authenticated: false });
+      clearSessionCookie(res, isHttps);
+      return res;
     }
 
     const response = NextResponse.json({
@@ -27,9 +32,14 @@ export async function GET(request) {
       }
     });
 
-    // Rolling session: refresh cookie with fresh 90-day expiration
-    const isHttps = request?.headers?.get('x-forwarded-proto') === 'https' || request?.url?.startsWith('https:');
-    const freshToken = createSessionToken(payload);
+    // Rolling session preserving original iat so global/user revocations remain strictly enforced
+    const freshToken = createSessionToken({
+      id: payload.id,
+      usuario: payload.usuario,
+      nombre: payload.nombre,
+      rol: payload.rol,
+      iat: typeof payload.iat === 'number' ? payload.iat : Date.now()
+    });
     setSessionCookie(response, freshToken, isHttps);
 
     return response;

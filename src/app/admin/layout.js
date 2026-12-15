@@ -1,6 +1,6 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { verifySessionToken } from '@/lib/auth.js';
+import { verifySessionTokenFresh } from '@/lib/auth.js';
 import SidebarNav from './SidebarNav.js';
 import styles from './layout.module.css';
 
@@ -16,7 +16,7 @@ export default async function AdminLayout({ children }) {
   const cookieStore = await cookies();
   const sessionCookie = cookieStore.get('session');
 
-  const session = verifySessionToken(sessionCookie?.value);
+  const session = await verifySessionTokenFresh(sessionCookie?.value, true);
 
   if (!session) {
     redirect('/login');

@@ -223,21 +223,75 @@ export default function UsuariosPage() {
     setSavingPassword(true);
     setPasswordError('');
     try {
-      const res = await fetch(`/api/admin/usuarios/${passwordUserId}/reset-password`, {
-        method: 'POST',
+      const res = await fetch(`/api/admin/usuarios/${passwordUserId}`, {
+        method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ newPassword: newPassword.trim() })
+        body: JSON.stringify({ password: newPassword.trim() })
       });
       if (!res.ok) {
         const err = await res.json();
         throw new Error(err.error || 'Error al restablecer contraseña.');
       }
       setShowPasswordModal(false);
-      showToast('Contraseña restablecida exitosamente.');
+      showToast('Contraseña restablecida y sesiones anteriores cerradas.');
     } catch (err) {
       setPasswordError(err.message);
     } finally {
       setSavingPassword(false);
+    }
+  };
+
+  const [revokingSessions, setRevokingSessions] = useState(false);
+
+  const handleRevokeUserSessions = async (user) => {
+    if (!confirm(`¿Cerrar todas las sesiones abiertas de "${user.nombre}" (@${user.usuario}) en todos sus teléfonos y computadoras?`)) {
+      return;
+    }
+    try {
+      setRevokingSessions(true);
+      const res = await fetch('/api/admin/sesiones/revocar', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ scope: 'USER', userId: user.id })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data.error || 'Error al cerrar sesiones.', 'error');
+        return;
+      }
+      showToast(data.message || 'Sesiones cerradas correctamente.');
+      if (data.selfRevoked) {
+        setTimeout(() => { window.location.href = '/login'; }, 800);
+      }
+    } catch (err) {
+      showToast('Error de red al cerrar sesiones.', 'error');
+    } finally {
+      setRevokingSessions(false);
+    }
+  };
+
+  const handleRevokeAllSessions = async () => {
+    if (!confirm('🚨 ¿Cerrar TODAS las sesiones abiertas en todos los teléfonos y computadoras (Agenda + Panel IA, incluyendo la tuya)?\n\nTodos deberán volver a iniciar sesión con su usuario y contraseña.')) {
+      return;
+    }
+    try {
+      setRevokingSessions(true);
+      const res = await fetch('/api/admin/sesiones/revocar', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ scope: 'ALL' })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data.error || 'Error al cerrar sesiones globales.', 'error');
+        return;
+      }
+      showToast(data.message || 'Todas las sesiones fueron cerradas.');
+      setTimeout(() => { window.location.href = '/login'; }, 900);
+    } catch (err) {
+      showToast('Error de red al cerrar sesiones globales.', 'error');
+    } finally {
+      setRevokingSessions(false);
     }
   };
 
@@ -271,15 +325,40 @@ export default function UsuariosPage() {
       </div>
 
       <div className={styles.sectionCard}>
-        <div className={styles.sectionTitle}>
+        <div className={styles.sectionTitle} style={{ flexWrap: 'wrap', gap: '0.6rem' }}>
           <span>Equipo y Roles de Acceso</span>
-          <button 
-            className="btn btn-primary" 
-            onClick={handleOpenNewUser}
-            style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.5rem 1rem', fontSize: '0.85rem' }}
-          >
-            <PlusIcon /> Nuevo Usuario / Operador
-          </button>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+            <button
+              type="button"
+              className="btn"
+              onClick={handleRevokeAllSessions}
+              disabled={revokingSessions}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.4rem',
+                padding: '0.5rem 0.9rem',
+                fontSize: '0.82rem',
+                backgroundColor: '#dc2626',
+                color: '#ffffff',
+                border: 'none',
+                borderRadius: '8px',
+                fontWeight: 700,
+                cursor: revokingSessions ? 'wait' : 'pointer'
+              }}
+              title="Cierra inmediatamente todas las sesiones abiertas en celulares y PCs (Agenda y Panel IA)"
+            >
+              <span>🔒</span>
+              <span>Cerrar todas las sesiones</span>
+            </button>
+            <button 
+              className="btn btn-primary" 
+              onClick={handleOpenNewUser}
+              style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.5rem 1rem', fontSize: '0.85rem' }}
+            >
+              <PlusIcon /> Nuevo Usuario / Operador
+            </button>
+          </div>
         </div>
 
         <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginBottom: '1.5rem', lineHeight: '1.5' }}>
@@ -351,6 +430,16 @@ export default function UsuariosPage() {
                     title="Restablecer contraseña"
                   >
                     <KeyIcon />
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    style={{ padding: '0.35rem 0.65rem', color: '#dc2626', borderColor: 'rgba(220, 38, 38, 0.25)' }}
+                    onClick={() => handleRevokeUserSessions(u)}
+                    disabled={revokingSessions}
+                    title="Cerrar sesiones abiertas de este usuario"
+                  >
+                    🔒
                   </button>
                   <button 
                     type="button" 

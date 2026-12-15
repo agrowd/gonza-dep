@@ -2778,3 +2778,13 @@
 - **Usuario**: Envió captura de Gonzalo reportando que al cancelar un turno (Tomas Hipperdinger, 10:20 AM) salió el mail pero no el WhatsApp, y al intentar reenviar desde la Agenda figuró desconectado.
 - **Diagnóstico**: A las `10:20:34` el socket de WhatsApp Web en `ia-gonzadep` estaba en `OPENING` y aceptó un envío `ack: 0` justo antes de que el watchdog reiniciara Chromium (`10:22:18`). Justo en esos 22 segundos de reconexión (`INITIALIZING`), Gonzalo abrió Reenviar y el cartel de la Agenda lo mostró como "Desconectado". A las `10:22:43` ya estaba `CONNECTED` nuevamente.
 - **Fix aplicado (`D-206`)**: Validación real de `client.getState()` previa al envío y espera ante reconexión en `ia-gonzadep/src/lib/whatsapp.js`, reintento automático en el relay de `gonzalo-dep`, distinción visual `🟡 Reconectando automáticamente...` + auto-polling en modal/sidebar, y nueva opción `❌ Turno Cancelado` en *Reenviar WhatsApp*.
+
+
+
+---
+## 2026-12-15 06:45 — Cierre total de sesiones abiertas de Luciano, rotación de clave de Gonzalo y control de sesiones (`D-207`)
+- **Usuario**: Reportó que Luciano ya no trabaja más con Gonzalo, adjuntó captura de Gonzalo pidiendo cerrar todas las sesiones abiertas en todos los dispositivos (`media_1797323816739_fe7ded17.png`), y definió la nueva clave de `gonzalo`: `Gonzalo2027!`.
+- **Acción realizada (`D-207`)**:
+  - Se blindaron **ambas aplicaciones** (`gonzalo-dep` Agenda + `ia-gonzadep` Panel IA) con validación respaldada en PostgreSQL (`Usuario.activo` + `Configuracion.auth_min_iat_global` / `auth_min_iat_user_<id>`), migración a `src/proxy.js` de Next.js 16, bloqueo de usuarios inactivos en `login` y `quick-reauth`, eliminación de claves maestras hardcodeadas en `ia-gonzadep`, y expulsión automática cada pocos segundos/al enfocar pestaña para cerrar cualquier sesión abierta en el celular/navegador de Luciano.
+  - Se reparó el cambio de contraseña y se agregaron los botones **`🔒 Cerrar todas las sesiones`** y **`🔒` por usuario** en `/admin/usuarios`.
+  - Se rotaron `NEXTAUTH_SECRET` en los 3 `.env` del VPS, se desactivó `luciano` (`activo = false` + clave aleatoria conservando historial), se actualizó `gonzalo` a `Gonzalo2027!`, y se verificaron deploys y WhatsApp conectado.

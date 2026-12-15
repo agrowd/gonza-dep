@@ -18,21 +18,22 @@ export async function POST(request) {
       );
     }
 
+    const cleanUser = String(usuario || 'admin').trim().toLowerCase();
     const hashedPassword = hashPassword(password);
 
-    // Find the user (default to 'admin' or specified username)
+    // Find active user matching requested username (or active ADMIN if 'admin')
     const user = await prisma.usuario.findFirst({
       where: {
-        OR: [
-          { usuario: usuario },
-          { rol: 'ADMIN' }
-        ]
+        activo: true,
+        OR: cleanUser === 'admin'
+          ? [{ usuario: 'admin' }, { rol: 'ADMIN' }]
+          : [{ usuario: cleanUser }, { usuario: { equals: cleanUser, mode: 'insensitive' } }]
       }
     });
 
-    if (!user || user.password !== hashedPassword) {
+    if (!user || user.activo === false || user.password !== hashedPassword) {
       return NextResponse.json(
-        { error: 'Contraseña incorrecta' },
+        { error: 'Contraseña incorrecta o usuario inactivo' },
         { status: 401 }
       );
     }
@@ -42,7 +43,8 @@ export async function POST(request) {
       id: user.id,
       usuario: user.usuario,
       nombre: user.nombre,
-      rol: user.rol
+      rol: user.rol,
+      iat: Date.now()
     });
 
     // Create response

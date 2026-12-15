@@ -39,24 +39,63 @@ export default function SidebarNav({ user }) {
   const [pendingAutogestionCount, setPendingAutogestionCount] = useState(0);
 
   useEffect(() => {
+    const verifyActiveSession = async () => {
+      try {
+        const res = await fetch('/api/auth/session', { cache: 'no-store', credentials: 'include' });
+        if (res.status === 401) {
+          window.location.href = '/login';
+          return;
+        }
+        const data = await res.json().catch(() => null);
+        if (data && data.authenticated === false) {
+          window.location.href = '/login';
+        }
+      } catch (e) {}
+    };
+
     const checkStatus = async () => {
       try {
-        const res = await fetch('/api/whatsapp/status');
+        const res = await fetch('/api/whatsapp/status', { cache: 'no-store' });
+        if (res.status === 401) {
+          window.location.href = '/login';
+          return;
+        }
         const data = await res.json();
         setWppStatus(data.status);
       } catch (e) {
         console.error('Error fetching WhatsApp status in nav:', e);
       }
     };
+
+    verifyActiveSession();
     checkStatus();
-    const interval = setInterval(checkStatus, 30000);
-    return () => clearInterval(interval);
+
+    const sessionInterval = setInterval(verifyActiveSession, 15000);
+    const statusInterval = setInterval(checkStatus, 30000);
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        verifyActiveSession();
+      }
+    };
+    window.addEventListener('focus', verifyActiveSession);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      clearInterval(sessionInterval);
+      clearInterval(statusInterval);
+      window.removeEventListener('focus', verifyActiveSession);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
   }, []);
 
   useEffect(() => {
     const fetchPendingAutogestion = async () => {
       try {
-        const res = await fetch('/api/admin/autogestion-solicitudes?estado=PENDIENTE');
+        const res = await fetch('/api/admin/autogestion-solicitudes?estado=PENDIENTE', { cache: 'no-store' });
+        if (res.status === 401) {
+          window.location.href = '/login';
+          return;
+        }
         if (res.ok) {
           const data = await res.json();
           setPendingAutogestionCount(data.pendingCount || 0);

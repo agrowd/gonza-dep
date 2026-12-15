@@ -18,10 +18,16 @@ export async function POST(request) {
       );
     }
 
+    const cleanUser = String(usuario || '').trim().toLowerCase();
     const hashedPassword = hashPassword(password);
 
-    const user = await prisma.usuario.findUnique({
-      where: { usuario }
+    const user = await prisma.usuario.findFirst({
+      where: {
+        OR: [
+          { usuario: cleanUser },
+          { usuario: { equals: cleanUser, mode: 'insensitive' } }
+        ]
+      }
     });
 
     if (!user || user.password !== hashedPassword) {
@@ -31,12 +37,20 @@ export async function POST(request) {
       );
     }
 
-    // Create session token
+    if (user.activo === false) {
+      return NextResponse.json(
+        { error: 'Tu usuario fue deshabilitado. Contactá al administrador.' },
+        { status: 403 }
+      );
+    }
+
+    // Create session token (fresh iat = Date.now())
     const token = createSessionToken({
       id: user.id,
       usuario: user.usuario,
       nombre: user.nombre,
-      rol: user.rol
+      rol: user.rol,
+      iat: Date.now()
     });
 
     // Create response

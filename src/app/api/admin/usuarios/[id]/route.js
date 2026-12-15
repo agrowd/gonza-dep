@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import crypto from 'crypto';
-import { verifySessionToken } from '@/lib/auth.js';
+import { verifySessionTokenFresh, revokeUserSessions } from '@/lib/auth.js';
 import prisma from '@/lib/db.js';
 
 function hashPassword(password) {
@@ -16,7 +16,7 @@ export async function PUT(request, context) {
       return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
     }
 
-    const session = verifySessionToken(sessionCookie.value);
+    const session = await verifySessionTokenFresh(sessionCookie.value, true);
     if (!session || session.rol !== 'ADMIN') {
       return NextResponse.json({ error: 'Acceso restringido a administradores' }, { status: 403 });
     }
@@ -132,7 +132,16 @@ export async function PUT(request, context) {
       }
     });
 
-    return NextResponse.json({ usuario: updated });
+    const shouldRevoke =
+      updateData.activo === false ||
+      Boolean(updateData.password) ||
+      (updateData.rol !== undefined && updateData.rol !== user.rol);
+
+    if (shouldRevoke) {
+      await revokeUserSessions(id);
+    }
+
+    return NextResponse.json({ usuario: updated, sessionsRevoked: shouldRevoke });
   } catch (error) {
     console.error('Error updating usuario:', error);
     return NextResponse.json({ error: 'Error al actualizar usuario' }, { status: 500 });
@@ -147,7 +156,7 @@ export async function DELETE(request, context) {
       return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
     }
 
-    const session = verifySessionToken(sessionCookie.value);
+    const session = await verifySessionTokenFresh(sessionCookie.value, true);
     if (!session || session.rol !== 'ADMIN') {
       return NextResponse.json({ error: 'Acceso restringido a administradores' }, { status: 403 });
     }
@@ -180,16 +189,18 @@ export async function DELETE(request, context) {
         where: { id },
         data: { activo: false }
       });
+      await revokeUserSessions(id);
 
       return NextResponse.json({
         success: true,
         action: 'BLOCKED',
-        message: `El operador tiene ${turnosCount} turno(s) asociados en el historial. Por integridad de los registros, fue bloqueado y no aparecerá en los selectores al agendar nuevos turnos.`
+        message: `El operador tiene ${turnosCount} turno(s) asociados en el historial. Por integridad de los registros, fue bloqueado, se cerraron sus sesiones activas y no aparecerá en los selectores al agendar nuevos turnos.`
       });
     }
 
-    // Si NO tiene turnos asociados, se elimina físicamente
+    // Si NO tiene turnos asociados, se elimina físicamente y se revocan sus sesiones
     await prisma.usuario.delete({ where: { id } });
+    await revokeUserSessions(id);
 
     return NextResponse.json({
       success: true,
