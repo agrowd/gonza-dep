@@ -840,3 +840,19 @@ Next.js 16.2.9 con Turbopack intenta descargar y procesar binarios tipográficos
 **Root Cause:** En `ia-gonzadep/src/lib/whatsapp.js`, `sendWhatsAppMessage()` no validaba `client.getState()` antes de enviar: aceptó el mensaje sobre un socket en estado `OPENING` (`ack: 0`) y 100s después (`10:22:18`) el watchdog reinició Chromium por 3 fallos consecutivos borrando el mensaje sin sincronizar. Durante los ~22s de reinicio (`INITIALIZING`), el modal `Reenviar` y `SidebarNav` mostraban cualquier estado `!== 'CONNECTED'` como *"Desconectado (Vincula el QR)"*, y el modal tampoco incluía la opción de reenviar `CANCELADO`.
 **Solución:** Verificación real de `client.getState()` + espera ante `INITIALIZING`/`OPENING` en `ia-gonzadep/src/lib/whatsapp.js` (y tolerancia de 4 ticks en watchdog), reintento automático en `gonzalo-dep/src/lib/whatsapp.js`, estado `🟡 Reconectando automáticamente...` + auto-polling cada 3s en modal/sidebar, y opción `❌ Turno Cancelado` en `enviar-aviso/route.js` + `agenda/page.js` + `clientes/page.js` (`D-206`).
 **Estado:** ✅ FIXED
+
+
+
+## ERR-81: Faltante de \$14.000 en Neto del Día / Estadísticas para *Diego Claure* (`09/12`) + Impresión Horizontal Partida en 2 Páginas (2026-12-15)
+**Síntoma:**
+1. El `09/12/2026`, *Diego Claure* abonó su saldo (`\$36.000`) + la seña de su próximo turno `20/01/2027` (`\$14.000`, etiquetado `Siguiente Turno`), pero tanto el Neto del día como el Informe de Ganancia Neta mostraban `\$36.000` y `"Realizado (Sin sig. turno)"`.
+2. Al imprimir horizontalmente el Excel de Estadísticas (`INFORME DE GANANCIA NETA`), las columnas finales (`Zonas`, `Operador` y `TOTAL`) quedaban cortadas en una segunda página a la derecha.
+**Root Cause:**
+1. En backups (`agenda_db_20261203` vs `agenda_db_20261204`), *Diego Claure* tenía `saldoAFavor = 0` hasta el `03/12 23:48:46`, cuando al restaurar notas en su turno histórico bonificado del `07/10` (`valorTotal: 0`, `valorSeña: 14000`), `PUT /api/admin/turnos/[id]` ejecutó incondicionalmente `señaExcedente = 14000 -> Cliente.saldoAFavor = 14000`. Luego el `09/12`, al agendar `20/01/2027`, `POST /api/admin/turnos` consumió ese saldo fantasma y marcó `señaEstado = 'SALDO_A_FAVOR'`, por lo que `senas-dia` y `estadisticas` excluyeron los `\$14.000`.
+2. `src/app/api/admin/estadisticas/exportar-excel/route.js` no incluía `<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>`, `<pageMargins>` ni `<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>`, y sumaba ancho de 179 caracteres sin ajuste a página.
+**Solución:**
+1. `src/app/api/admin/turnos/[id]/route.js`: restringida la asignación de `señaExcedente -> Cliente.saldoAFavor` a cambios reales de precio/seña o paso a `REALIZADO` sin turnos posteriores existentes.
+2. `src/app/api/admin/turnos/route.js` + `src/app/admin/agenda/page.js`: soporte `ignoreSaldoAFavor` (`señaEstado = 'NUEVA'`) con botón visible `"Cobró seña nueva hoy"` al usar saldo/seña guardada.
+3. `src/app/api/admin/estadisticas/exportar-excel/route.js`: agregada configuración OOXML A4 horizontal + `fitToWidth="1"` (`fitToPage="1"`), `wrapText="1"` con alto dinámico y anchos compactados.
+4. En `agenda_db`: limpiado `señaEstado` de `59eac170` (`20/01/2027`) a `NULL` y vinculado en `ead1772d.senasCobradasIds` (`D-208`).
+**Estado:** ✅ FIXED

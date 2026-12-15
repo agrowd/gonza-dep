@@ -3748,3 +3748,12 @@ Gonzalo Siri reportó en WhatsApp (`media_1794880228474_3af04c0b.jpg`): *"Turnos
 - **Verificación**:
   - `npm run build` OK en `gonzalo-dep` y `ia-gonzadep` (`npx prisma generate` + `next build` limpio con `ƒ Proxy (Middleware)`).
   - Commit, push (`main` + `staging`), deploy a VPS (`ia-gonzadep` `:3007`, `gonzalo-agenda` `:3006`, `gonzalo-agenda-staging` `:3008`), rotación de `NEXTAUTH_SECRET`, baja de `luciano` + clave nueva `gonzalo`, y verificación HTTP/WhatsApp en vivo.
+
+
+
+### 📝 15 de Diciembre (07:20 - 07:50) — `D-208` / `ERR-81`: Corrección *Diego Claure* (`$14.000`) + Ajuste de Impresión Horizontal en Excel
+- **Reporte de Fede / Recepción (`media_1797325631474_91008740.jpg` a `6dd86c60.jpg`)**:
+  1. Faltaban `$14.000` en Neto del día y Estadísticas (`09/12/2026`, *Diego Claure* mostraba `$36.000` "Realizado (Sin sig. turno)" pese a haber abonado `$14.000` de seña para el `20/01/2027`).
+  2. La impresión horizontal del `INFORME DE GANANCIA NETA` (Excel `.xlsx`) se partía en 2 páginas a lo ancho (`Zonas`, `Operador` y `TOTAL` en hoja aparte).
+- **Forense BD/Backups**: Confirmado en `agenda_db_20261203` -> `20261204` que al guardar notas sobre la sesión gratuita del `07/10` (`valorTotal: 0`, `valorSeña: 14000`) el `03/12 23:48:46`, `PUT /api/admin/turnos/[id]` disparó `señaExcedente -> Cliente.saldoAFavor = 14000`, provocando que el `09/12` el nuevo turno `59eac170` quedara con `señaEstado = 'SALDO_A_FAVOR'`.
+- **Solución aplicada (`D-208`)**: Blindaje en `[id]/route.js`, toggle explícito `"Cobró seña nueva hoy"` en `agenda/page.js` + `turnos/route.js`, configuración OOXML A4 horizontal a 1 página de ancho (`fitToPage="1"`, `orientation="landscape"`, `fitToWidth="1"`, `wrapText="1"`) en `exportar-excel/route.js`, saneamiento de `59eac170` / `ead1772d` en `agenda_db` y deploy a Producción/Staging.

@@ -4105,7 +4105,8 @@ export default function AgendaPage() {
           whatsapp: fullPhone,
           valorTotal: Number(newTurno.valorTotal),
           valorSeña: Number(newTurno.valorSeña),
-          ...(newTurno.señaEstado ? { señaEstado: newTurno.señaEstado } : (Number(lastClientTurnoInfo?.saldoAFavor || 0) > 0 || lastClientTurnoInfo?.señaEstado === 'CONSERVADA' ? { señaEstado: 'SALDO_A_FAVOR' } : {}))
+          ...(newTurno.señaEstado ? { señaEstado: newTurno.señaEstado } : (Number(lastClientTurnoInfo?.saldoAFavor || 0) > 0 || lastClientTurnoInfo?.señaEstado === 'CONSERVADA' ? { señaEstado: 'SALDO_A_FAVOR' } : {})),
+          ...(newTurno.señaEstado === 'NUEVA' ? { ignoreSaldoAFavor: true } : {})
         })
       });
       if (res.ok) {
@@ -4124,6 +4125,112 @@ export default function AgendaPage() {
       console.error('Error creating manually:', err);
       showToast('Error de red al crear el turno.', 'error');
     }
+  };
+
+  const renderNewTurnoSenaNotices = () => {
+    if (!lastClientTurnoInfo) return null;
+    const hasSaldo = Number(lastClientTurnoInfo.saldoAFavor || 0) > 0;
+    const isConservada = lastClientTurnoInfo.señaEstado === 'CONSERVADA' || (lastClientTurnoInfo.observaciones || '').includes('Guardada');
+    const isPerdida = lastClientTurnoInfo.señaEstado === 'PERDIDA' || (lastClientTurnoInfo.observaciones || '').includes('Pierde seña') || lastClientTurnoInfo.estado === 'NO_ASISTIO';
+    const isApplyingSaldo = newTurno.señaEstado !== 'NUEVA' && (newTurno.señaEstado === 'SALDO_A_FAVOR' || hasSaldo || isConservada);
+
+    return (
+      <>
+        {hasSaldo && (
+          <div style={{
+            fontSize: '0.8rem',
+            fontWeight: 700,
+            color: isApplyingSaldo ? '#1d4ed8' : '#15803d',
+            backgroundColor: isApplyingSaldo ? '#eff6ff' : '#f0fdf4',
+            border: `1px solid ${isApplyingSaldo ? '#bfdbfe' : '#bbf7d0'}`,
+            padding: '0.4rem 0.6rem',
+            borderRadius: '6px',
+            marginTop: '0.35rem',
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '0.4rem'
+          }}>
+            <span>
+              {isApplyingSaldo
+                ? `🎁 Aplicando saldo a favor ($${Number(lastClientTurnoInfo.saldoAFavor).toLocaleString('es-AR')}) — No suma como ingreso nuevo`
+                : '💵 Se registrará como seña nueva cobrada hoy (suma al neto)'}
+            </span>
+            <button
+              type="button"
+              onClick={() => setNewTurno(prev => ({
+                ...prev,
+                señaEstado: isApplyingSaldo ? 'NUEVA' : 'SALDO_A_FAVOR'
+              }))}
+              style={{
+                background: '#ffffff',
+                border: `1px solid ${isApplyingSaldo ? '#93c5fd' : '#86efac'}`,
+                color: isApplyingSaldo ? '#1e40af' : '#166534',
+                borderRadius: '4px',
+                padding: '0.18rem 0.45rem',
+                fontSize: '0.72rem',
+                fontWeight: 700,
+                cursor: 'pointer'
+              }}
+            >
+              {isApplyingSaldo ? 'Cobró seña nueva hoy' : 'Usar saldo a favor'}
+            </button>
+          </div>
+        )}
+        {(lastClientTurnoInfo.estado === 'CANCELADO' || lastClientTurnoInfo.estado === 'NO_ASISTIO' || lastClientTurnoInfo.señaEstado) && (
+          isConservada ? (
+            <div style={{
+              fontSize: '0.8rem',
+              fontWeight: 700,
+              color: isApplyingSaldo ? '#16a34a' : '#15803d',
+              marginTop: '0.35rem',
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '0.35rem'
+            }}>
+              <span>
+                {isApplyingSaldo
+                  ? `✅ Seña guardada de $${Number(lastClientTurnoInfo.valorSeña || 0).toLocaleString('es-AR')} aplicada (no suma como ingreso nuevo)`
+                  : '💵 Se registrará como seña nueva cobrada hoy'}
+              </span>
+              {!hasSaldo && (
+                <button
+                  type="button"
+                  onClick={() => setNewTurno(prev => ({
+                    ...prev,
+                    señaEstado: isApplyingSaldo ? 'NUEVA' : 'SALDO_A_FAVOR'
+                  }))}
+                  style={{
+                    background: '#ffffff',
+                    border: '1px solid #86efac',
+                    color: '#166534',
+                    borderRadius: '4px',
+                    padding: '0.15rem 0.4rem',
+                    fontSize: '0.72rem',
+                    fontWeight: 700,
+                    cursor: 'pointer'
+                  }}
+                >
+                  {isApplyingSaldo ? 'Cobró seña nueva hoy' : 'Usar seña guardada'}
+                </button>
+              )}
+            </div>
+          ) : isPerdida ? (
+            <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#dc2626', marginTop: '0.35rem', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+              <span>⚠️</span>
+              <span>
+                {lastClientTurnoInfo.estado === 'NO_ASISTIO'
+                  ? `Perdió la seña de $${Number(lastClientTurnoInfo.valorSeña || 0).toLocaleString('es-AR')} por inasistencia en su turno anterior`
+                  : `Seña perdida de $${Number(lastClientTurnoInfo.valorSeña || 0).toLocaleString('es-AR')} en cancelación anterior`}
+              </span>
+            </div>
+          ) : null
+        )}
+      </>
+    );
   };
 
   const toggleNewTurnoZone = (zoneId) => {
@@ -9589,41 +9696,7 @@ export default function AgendaPage() {
                         required
                         placeholder="Auto-calculado al elegir zona"
                       />
-                      {lastClientTurnoInfo && Number(lastClientTurnoInfo.saldoAFavor || 0) > 0 && (
-                        <div style={{
-                          fontSize: '0.8rem',
-                          fontWeight: 700,
-                          color: '#1d4ed8',
-                          backgroundColor: '#eff6ff',
-                          border: '1px solid #bfdbfe',
-                          padding: '0.35rem 0.6rem',
-                          borderRadius: '6px',
-                          marginTop: '0.35rem',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '0.35rem'
-                        }}>
-                          <span>🎁</span>
-                          <span>Monto a favor del último turno: ${Number(lastClientTurnoInfo.saldoAFavor).toLocaleString('es-AR')}</span>
-                        </div>
-                      )}
-                      {lastClientTurnoInfo && (lastClientTurnoInfo.estado === 'CANCELADO' || lastClientTurnoInfo.estado === 'NO_ASISTIO' || lastClientTurnoInfo.señaEstado) && (
-                        (lastClientTurnoInfo.señaEstado === 'CONSERVADA' || (lastClientTurnoInfo.observaciones || '').includes('Guardada')) ? (
-                          <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#16a34a', marginTop: '0.35rem', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-                            <span>✅</span>
-                            <span>Seña guardada de ${Number(lastClientTurnoInfo.valorSeña || 0).toLocaleString('es-AR')} para este turno</span>
-                          </div>
-                        ) : (lastClientTurnoInfo.señaEstado === 'PERDIDA' || (lastClientTurnoInfo.observaciones || '').includes('Pierde seña') || lastClientTurnoInfo.estado === 'NO_ASISTIO') ? (
-                          <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#dc2626', marginTop: '0.35rem', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-                            <span>⚠️</span>
-                            <span>
-                              {lastClientTurnoInfo.estado === 'NO_ASISTIO'
-                                ? `Perdió la seña de $${Number(lastClientTurnoInfo.valorSeña || 0).toLocaleString('es-AR')} por inasistencia en su turno anterior`
-                                : `Seña perdida de $${Number(lastClientTurnoInfo.valorSeña || 0).toLocaleString('es-AR')} en cancelación anterior`}
-                            </span>
-                          </div>
-                        ) : null
-                      )}
+                      {renderNewTurnoSenaNotices()}
                     </div>
                   </div>
                 ) : (
@@ -9663,41 +9736,7 @@ export default function AgendaPage() {
                         required
                         placeholder="Auto-calculado al elegir zona"
                       />
-                      {lastClientTurnoInfo && Number(lastClientTurnoInfo.saldoAFavor || 0) > 0 && (
-                        <div style={{
-                          fontSize: '0.8rem',
-                          fontWeight: 700,
-                          color: '#1d4ed8',
-                          backgroundColor: '#eff6ff',
-                          border: '1px solid #bfdbfe',
-                          padding: '0.35rem 0.6rem',
-                          borderRadius: '6px',
-                          marginTop: '0.35rem',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '0.35rem'
-                        }}>
-                          <span>🎁</span>
-                          <span>Monto a favor del último turno: ${Number(lastClientTurnoInfo.saldoAFavor).toLocaleString('es-AR')}</span>
-                        </div>
-                      )}
-                      {lastClientTurnoInfo && (lastClientTurnoInfo.estado === 'CANCELADO' || lastClientTurnoInfo.estado === 'NO_ASISTIO' || lastClientTurnoInfo.señaEstado) && (
-                        (lastClientTurnoInfo.señaEstado === 'CONSERVADA' || (lastClientTurnoInfo.observaciones || '').includes('Guardada')) ? (
-                          <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#16a34a', marginTop: '0.35rem', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-                            <span>✅</span>
-                            <span>Seña guardada de ${Number(lastClientTurnoInfo.valorSeña || 0).toLocaleString('es-AR')} para este turno</span>
-                          </div>
-                        ) : (lastClientTurnoInfo.señaEstado === 'PERDIDA' || (lastClientTurnoInfo.observaciones || '').includes('Pierde seña') || lastClientTurnoInfo.estado === 'NO_ASISTIO') ? (
-                          <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#dc2626', marginTop: '0.35rem', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-                            <span>⚠️</span>
-                            <span>
-                              {lastClientTurnoInfo.estado === 'NO_ASISTIO'
-                                ? `Perdió la seña de $${Number(lastClientTurnoInfo.valorSeña || 0).toLocaleString('es-AR')} por inasistencia en su turno anterior`
-                                : `Seña perdida de $${Number(lastClientTurnoInfo.valorSeña || 0).toLocaleString('es-AR')} en cancelación anterior`}
-                            </span>
-                          </div>
-                        ) : null
-                      )}
+                      {renderNewTurnoSenaNotices()}
                     </div>
                   </div>
                 )}

@@ -517,11 +517,12 @@ export async function POST(request) {
     // Si el cliente tenía saldo a favor previo y se usa como seña al agendar este nuevo turno,
     // dineroAFavor en el nuevo turno queda en 0 (no se arrastra el monto ya consumido como seña),
     // señaEstado se marca como 'SALDO_A_FAVOR', y Cliente.saldoAFavor se reduce en lo consumido.
+    const forceNewSena = body.señaEstado === 'NUEVA' || body.ignoreSaldoAFavor === true;
     const clientAvailableSaldo = Math.max(0, Number(clientRecord?.saldoAFavor || 0));
     const explicitDineroAFavor = (body.dineroAFavor !== undefined && body.dineroAFavor !== null && body.dineroAFavor !== '')
       ? Math.max(0, Number(body.dineroAFavor))
       : null;
-    const isUsingSaldoAsSena = (
+    const isUsingSaldoAsSena = !forceNewSena && (
       body.señaEstado === 'SALDO_A_FAVOR' ||
       body.señaEstado === 'CONSERVADA' ||
       (clientAvailableSaldo > 0 && finalValorSeña > 0)
@@ -529,7 +530,7 @@ export async function POST(request) {
     const saldoConsumidoEnSena = isUsingSaldoAsSena ? Math.min(clientAvailableSaldo, finalValorSeña) : 0;
     const saldoRestanteCliente = Math.max(0, clientAvailableSaldo - saldoConsumidoEnSena);
     const finalDineroAFavor = explicitDineroAFavor !== null ? explicitDineroAFavor : 0;
-    const finalSeñaEstado = body.señaEstado || (saldoConsumidoEnSena > 0 ? 'SALDO_A_FAVOR' : null);
+    const finalSeñaEstado = forceNewSena ? null : (body.señaEstado || (saldoConsumidoEnSena > 0 ? 'SALDO_A_FAVOR' : null));
 
     const comisionUser = comisionUsuarioId ? String(comisionUsuarioId) : null;
     const comisionPct = comisionUser && comisionPorcentaje !== undefined && comisionPorcentaje !== null ? Number(comisionPorcentaje) : 0;

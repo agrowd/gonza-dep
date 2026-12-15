@@ -2788,3 +2788,12 @@
   - Se blindaron **ambas aplicaciones** (`gonzalo-dep` Agenda + `ia-gonzadep` Panel IA) con validación respaldada en PostgreSQL (`Usuario.activo` + `Configuracion.auth_min_iat_global` / `auth_min_iat_user_<id>`), migración a `src/proxy.js` de Next.js 16, bloqueo de usuarios inactivos en `login` y `quick-reauth`, eliminación de claves maestras hardcodeadas en `ia-gonzadep`, y expulsión automática cada pocos segundos/al enfocar pestaña para cerrar cualquier sesión abierta en el celular/navegador de Luciano.
   - Se reparó el cambio de contraseña y se agregaron los botones **`🔒 Cerrar todas las sesiones`** y **`🔒` por usuario** en `/admin/usuarios`.
   - Se rotaron `NEXTAUTH_SECRET` en los 3 `.env` del VPS, se desactivó `luciano` (`activo = false` + clave aleatoria conservando historial), se actualizó `gonzalo` a `Gonzalo2027!`, y se verificaron deploys y WhatsApp conectado.
+
+
+
+---
+## 2026-12-15 07:45 — Faltante de \$14.000 en Neto/Estadísticas (*Diego Claure* `09/12`) e Impresión Horizontal en Excel (D-208 / ERR-81)
+- **Usuario**: Reportó 2 problemas con 3 capturas (`media_1797325631474_91008740.jpg` a `6dd86c60.jpg`): faltaban `\$14.000` de la seña del siguiente turno de *Diego Claure* (`09/12`) en Neto del día y Ganancia Neta, y el Excel `INFORME DE GANANCIA NETA` salía partido en 2 páginas al imprimir en horizontal.
+- **Acción realizada (`D-208`)**:
+  - Diagnóstico forense contra backups del `03/12` y `04/12`: al editar notas el `03/12` sobre la sesión bonificada del `07/10` (`valorTotal: 0`, `valorSeña: 14000`), el backend re-acreditó por error `saldoAFavor = 14000`, lo que el `09/12` marcó al turno `20/01/2027` como `SALDO_A_FAVOR` excluyendo los `\$14.000`.
+  - Se blindó `PUT /api/admin/turnos/[id]`, se agregó toggle `"Cobró seña nueva hoy"` en Nuevo/Siguiente Turno (`agenda/page.js` + `POST /api/admin/turnos`), se configuró el `.xlsx` (`exportar-excel/route.js`) en A4 horizontal ajustado a **1 página de ancho** (`fitToPage="1"`, `fitToWidth="1"`, `wrapText="1"`), y se corrigió el turno de *Diego Claure* en PostgreSQL.

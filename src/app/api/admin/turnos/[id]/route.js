@@ -666,22 +666,45 @@ export async function PUT(request, { params }) {
     updateData.saldoPendiente = Math.max(0, finalTotal - finalSeña);
 
     // Auto-cálculo de saldo a favor cuando la seña supera el valor total del turno (Regla Agustín Di Nubila)
+    // Solo aplica si cambia valor/seña o pasa a REALIZADO, y nunca resucita créditos si ya hay turnos posteriores (D-208).
+    const prevTotalNum = Number(oldTurn.valorTotal || 0);
+    const prevSeñaNum = Number(oldTurn.valorSeña || 0);
+    const pricingChanged = (valorTotal !== undefined && Number(valorTotal) !== prevTotalNum) ||
+      (valorSeña !== undefined && Number(valorSeña) !== prevSeñaNum);
+    const transitioningToRealizado = (estado === 'REALIZADO' && oldTurn.estado !== 'REALIZADO');
     const señaExcedente = Math.max(0, finalSeña - finalTotal);
-    if (señaExcedente > 0 && (body.dineroAFavor === undefined || Number(body.dineroAFavor) === 0)) {
+
+    if (
+      señaExcedente > 0 &&
+      (pricingChanged || transitioningToRealizado) &&
+      (body.dineroAFavor === undefined || Number(body.dineroAFavor) === 0)
+    ) {
       updateData.dineroAFavor = señaExcedente;
       if (oldTurn.clienteId) {
         try {
-          const currentClient = await prisma.cliente.findUnique({
-            where: { id: oldTurn.clienteId },
-            select: { saldoAFavor: true }
+          const newerTurnsCount = await prisma.turno.count({
+            where: {
+              clienteId: oldTurn.clienteId,
+              id: { not: oldTurn.id },
+              estado: { in: ['REALIZADO', 'SEÑADO', 'REPROGRAMADO', 'PENDIENTE_AUTORIZACION', 'PENDIENTE_PAGO'] },
+              fecha: { gt: oldTurn.fecha }
+            }
           });
-          const currentSaldo = Number(currentClient?.saldoAFavor || 0);
-          const newSaldo = Math.max(currentSaldo, señaExcedente);
-          await prisma.cliente.update({
-            where: { id: oldTurn.clienteId },
-            data: { saldoAFavor: newSaldo }
-          });
-          console.log(`[Turno ${id}] Seña excedente de $${señaExcedente} asignada automáticamente a saldoAFavor del cliente ${oldTurn.clienteId}`);
+          if (newerTurnsCount === 0) {
+            const currentClient = await prisma.cliente.findUnique({
+              where: { id: oldTurn.clienteId },
+              select: { saldoAFavor: true }
+            });
+            const currentSaldo = Number(currentClient?.saldoAFavor || 0);
+            const newSaldo = Math.max(currentSaldo, señaExcedente);
+            await prisma.cliente.update({
+              where: { id: oldTurn.clienteId },
+              data: { saldoAFavor: newSaldo }
+            });
+            console.log(`[Turno ${id}] Seña excedente de $${señaExcedente} asignada automáticamente a saldoAFavor del cliente ${oldTurn.clienteId}`);
+          } else {
+            console.log(`[Turno ${id}] Omitida actualización automática de saldoAFavor porque el cliente ya posee ${newerTurnsCount} turno(s) posteriores.`);
+          }
         } catch (sErr) {
           console.error('Error auto-updating client saldoAFavor on excess deposit:', sErr);
         }

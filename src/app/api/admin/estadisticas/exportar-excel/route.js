@@ -190,8 +190,8 @@ function buildStylesXml() {
     <xf numFmtId="0" fontId="2" fillId="3" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
     <xf numFmtId="0" fontId="0" fillId="4" borderId="2" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
     <xf numFmtId="0" fontId="3" fillId="5" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
-    <xf numFmtId="0" fontId="0" fillId="6" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>
-    <xf numFmtId="0" fontId="0" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="6" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
     <xf numFmtId="0" fontId="0" fillId="6" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
     <xf numFmtId="0" fontId="0" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
     <xf numFmtId="164" fontId="0" fillId="6" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
@@ -411,28 +411,36 @@ export async function POST(request) {
         const estadoTurno = getEstadoTurnoLabel(item);
 
         if (isGananciaNeta) {
-          pushRow(currentRow, 19, [
+          const zonasStr = item.zonasTexto || '-';
+          const metodoStr = item.metodoPagoLabel || 'Transferencia';
+          const estLines = Math.max(1, Math.ceil(zonasStr.length / 24), Math.ceil(metodoStr.length / 18));
+          const rowHt = Math.max(19, estLines * 14 + 4);
+          pushRow(currentRow, rowHt, [
             { col: 1, type: 's', value: formatDateDisplay(item.fecha), style: sCenter },
             { col: 2, type: 's', value: item.horaInicio || '-', style: sCenter },
             { col: 3, type: 's', value: item.clienteNombre || '-', style: sText },
             { col: 4, type: 's', value: item.origenCategoria || 'Orgánico', style: sText },
-            { col: 5, type: 's', value: item.metodoPagoLabel || 'Transferencia', style: sText },
+            { col: 5, type: 's', value: metodoStr, style: sText },
             { col: 6, type: 'n', value: vFinal, style: sCurr },
             { col: 7, type: 's', value: estadoTurno, style: sCenter },
-            { col: 8, type: 's', value: item.zonasTexto || '-', style: sText },
+            { col: 8, type: 's', value: zonasStr, style: sText },
             { col: 9, type: 's', value: item.operadorNombre || 'Gonzalo', style: sText }
           ]);
         } else {
-          pushRow(currentRow, 19, [
+          const zonasStr = item.zonasTexto || '-';
+          const metodoStr = item.metodoPagoLabel || 'Transferencia';
+          const estLines = Math.max(1, Math.ceil(zonasStr.length / 22), Math.ceil(metodoStr.length / 18));
+          const rowHt = Math.max(19, estLines * 14 + 4);
+          pushRow(currentRow, rowHt, [
             { col: 1, type: 's', value: formatDateDisplay(item.fecha), style: sCenter },
             { col: 2, type: 's', value: item.horaInicio || '-', style: sCenter },
             { col: 3, type: 's', value: item.clienteNombre || '-', style: sText },
             { col: 4, type: 's', value: item.origenCategoria || 'Orgánico', style: sText },
-            { col: 5, type: 's', value: item.metodoPagoLabel || 'Transferencia', style: sText },
+            { col: 5, type: 's', value: metodoStr, style: sText },
             { col: 6, type: 'n', value: vFinal, style: sCurr },
             { col: 7, type: 'n', value: vSena, style: sCurr },
             { col: 8, type: 's', value: estadoTurno, style: sCenter },
-            { col: 9, type: 's', value: item.zonasTexto || '-', style: sText },
+            { col: 9, type: 's', value: zonasStr, style: sText },
             { col: 10, type: 's', value: item.operadorNombre || 'Gonzalo', style: sText }
           ]);
         }
@@ -580,8 +588,8 @@ export async function POST(request) {
 
     const lastRow = currentRow - 1;
     const colWidths = isGananciaNeta
-      ? [15, 11, 28, 19, 22, 16, 24, 28, 16]
-      : [15, 11, 28, 19, 22, 16, 16, 24, 28, 16];
+      ? [12, 8, 22, 12, 19, 14, 22, 26, 15]
+      : [12, 8, 22, 14, 19, 14, 14, 22, 24, 15];
     const colsXml = colWidths
       .map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`)
       .join('');
@@ -592,6 +600,9 @@ export async function POST(request) {
 
     const sheetXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <sheetPr>
+    <pageSetUpPr fitToPage="1"/>
+  </sheetPr>
   <dimension ref="A1:${lastColLetter}${lastRow}"/>
   <sheetViews>
     <sheetView tabSelected="1" workbookViewId="0"/>
@@ -600,6 +611,8 @@ export async function POST(request) {
   <cols>${colsXml}</cols>
   <sheetData>${rows.join('')}</sheetData>
   ${mergesXml}
+  <pageMargins left="0.25" right="0.25" top="0.4" bottom="0.4" header="0.2" footer="0.2"/>
+  <pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>
 </worksheet>`;
 
     const sharedStringsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
