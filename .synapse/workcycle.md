@@ -3782,3 +3782,17 @@ Gonzalo Siri reportó en WhatsApp (`media_1794880228474_3af04c0b.jpg`): *"Turnos
   - `agenda/page.js`: para excedentes de sesiones previas (`estado !== 'CANCELADO'`), ya no pisa `manualSeñaOverride` sino que suma `saldoAFavor` al `calculatedAutoSeña` (manteniendo cobertura directa solo en `CANCELADO / CONSERVADA`).
   - `src/lib/senaCalculations.js` + `POST /api/admin/turnos` + `senas-dia` + `estadisticas`: cuando el saldo a favor se suma a una seña nueva (`valorSeña > saldoConsumidoEnSena`), se etiqueta `[Crédito aplicado a seña: $X]` para que Neto del día y Estadísticas sumen exactamente `valorSeña - X` (dinero fresco real).
   - `clientes/page.js` + `agenda/page.js`: respaldo `clientes_return_agenda` en `sessionStorage` y redirección directa a `/admin/agenda` sin desmontar el modal antes de navegar.
+
+
+### 📌 15 de Diciembre (10:25 - 10:40) — `D-212`: Ítems 2, 4, 7, 10 y 11 del Excel de Pendientes (Agenda + IA WhatsApp)
+- **Ítem 2 (Adrián Rasgido — `agenda_db`)**:
+  - Se vinculó `a45df8ca-52f6-44fc-9d16-e41cc183049e` (`22/01/2027`, `$25.000`) en `senasCobradasIds` del turno `259c01b8-98e6-4d67-a2d9-56939ea711c3` (`11/12/2026`) con `[Crédito aplicado a seña: $2500]`.
+  - Verificado en `/api/admin/estadisticas?start=2026-12-11&end=2026-12-11`: `ingresoCobradoPeriodo: 22500`, `señaCobradaPeriodo: 22500`, `estadoTurnoLabel: "Turno siguiente"`.
+- **Ítems 4, 7, 10 y 11 (`ia-gonzadep` en `/srv/ia-gonzadep`)**:
+  - `src/lib/contextBuilder.js` y `src/lib/whatsapp.js` actualizados, compilados localmente y en VPS (`npm run build && pm2 restart ia-gonzadep --update-env`).
+  - Verificados todos en vivo con `verify_ia_items.js`:
+    - **Ítem 4**: `Viernes 15 de enero` -> `slotsCount: 1 | firstDate: 2027-01-15`.
+    - **Ítem 7**: `isLateArrivalNotice` -> `llegando: true | 10min: true` (pausa IA sin responder).
+    - **Ítem 10**: `23/12` bloqueado (`prisma.$queryRaw` sobre `Bloqueo` incluyendo `FIJO`) -> `periodSlots: 0 | unavailable: true | mentions23Blocked: true`.
+    - **Ítem 11**: *Luis Di Blasio* (`REALIZADO` excluido de `activeUpcoming`) -> `isCancelingOrReschedulingActive: false | isLessThan72BusinessHours: false`.
+    - **WhatsApp `:3007`**: `{"status":"CONNECTED"}`.

@@ -2818,3 +2818,9 @@
 ## 2026-12-15 09:15 — Suma de saldo a favor a la seña y retorno a Agenda al cerrar ficha de cliente (D-211 / ERR-83)
 - **Usuario**: Envió 2 capturas de *Adrian Rasgido*: 1) el saldo a favor de `\$7.500` estaba reemplazando el valor de la seña en vez de sumarse a la seña del nuevo turno; 2) al cerrar la ficha de cliente abierta desde Agenda (`×`), terminaba en el módulo Clientes en vez de volver a Agenda.
 - **Acción realizada (`D-211`)**: Se corrigió `src/app/admin/agenda/page.js` para sumar el `saldoAFavor` a la seña calculada de las zonas (sin pisar `manualSeñaOverride`), se agregó contabilidad exacta del dinero fresco (`valorSeña - créditoAplicado`) en `src/lib/senaCalculations.js`, `POST /api/admin/turnos`, `senas-dia` y `estadisticas`, y se blindó `executeCloseProfile` en `src/app/admin/clientes/page.js` para volver siempre a `/admin/agenda` cuando se ingresó desde Agenda.
+
+
+---
+### Sesión 15/12/2026 — Ítems 2, 4, 7, 10 y 11 (`D-212`)
+- **Ítem 2**: Adrián Rasgido (`11/12/2026`) corregido en `agenda_db` (`$22.500` de seña fresca + `$2.500` de crédito previo).
+- **Ítems 4, 7, 10, 11**: `ia-gonzadep` (`contextBuilder.js` y `whatsapp.js`) desplegado y verificado en vivo en VPS con WhatsApp `CONNECTED`.
