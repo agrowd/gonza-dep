@@ -8972,9 +8972,17 @@ export default function AgendaPage() {
       )}
 
       {/* CANCELLATION MODAL */}
-      {cancelModalTurno && (
-        <div className={styles.modalOverlay} style={{ zIndex: 10000 }}>
-          <div className={`glass-card premium-border ${styles.modalContent}`} style={{ maxWidth: '480px', width: '100%', boxSizing: 'border-box' }}>
+      {cancelModalTurno && typeof document !== 'undefined' && createPortal(
+        <div
+          className={styles.modalOverlay}
+          style={{ zIndex: 10000 }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !isCanceling) {
+              setCancelModalTurno(null);
+            }
+          }}
+        >
+          <div className={`glass-card premium-border ${styles.modalContent}`} style={{ maxWidth: '480px', width: '100%', boxSizing: 'border-box' }} onClick={(e) => e.stopPropagation()}>
             <div className={styles.modalHeader}>
               <h3 style={{ fontSize: '1.2rem', color: '#e53935', display: 'flex', alignItems: 'center', gap: '0.5rem', margin: 0 }}>
                 <span>✕</span> Cancelar Turno
@@ -9080,13 +9088,15 @@ export default function AgendaPage() {
               </div>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* MODAL 2: New Manual Turno */}
-      {isNewOpen && (
+      {isNewOpen && typeof document !== 'undefined' && createPortal(
         <div
           className={styles.modalOverlay}
+          style={{ zIndex: 10000 }}
           onClick={(e) => {
             if (e.target === e.currentTarget) {
               handleCloseNewModal();
@@ -10088,13 +10098,22 @@ export default function AgendaPage() {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* RESEND EMAIL NOTICE MODAL */}
-      {resendEmailModalTurno && (
-        <div className={styles.modalOverlay} style={{ zIndex: 10000 }}>
-          <div className={`glass-card premium-border ${styles.modalContent}`} style={{ maxWidth: '520px', width: '100%', boxSizing: 'border-box' }}>
+      {resendEmailModalTurno && typeof document !== 'undefined' && createPortal(
+        <div
+          className={styles.modalOverlay}
+          style={{ zIndex: 10000 }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !sendingEmailNotice) {
+              setResendEmailModalTurno(null);
+            }
+          }}
+        >
+          <div className={`glass-card premium-border ${styles.modalContent}`} style={{ maxWidth: '520px', width: '100%', boxSizing: 'border-box' }} onClick={(e) => e.stopPropagation()}>
             <div className={styles.modalHeader}>
               <h3 style={{ fontSize: '1.2rem', color: 'var(--color-gold)', display: 'flex', alignItems: 'center', gap: '0.5rem', margin: 0 }}>
                 <span>📧</span> Reenviar Aviso por Email
@@ -10198,13 +10217,22 @@ export default function AgendaPage() {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* RESEND WHATSAPP NOTICE MODAL */}
-      {resendWppModalTurno && (
-        <div className={styles.modalOverlay} style={{ zIndex: 10000 }}>
-          <div className={`glass-card premium-border ${styles.modalContent}`} style={{ maxWidth: '520px', width: '100%', boxSizing: 'border-box' }}>
+      {resendWppModalTurno && typeof document !== 'undefined' && createPortal(
+        <div
+          className={styles.modalOverlay}
+          style={{ zIndex: 10000 }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !sendingWppNotice) {
+              setResendWppModalTurno(null);
+            }
+          }}
+        >
+          <div className={`glass-card premium-border ${styles.modalContent}`} style={{ maxWidth: '520px', width: '100%', boxSizing: 'border-box' }} onClick={(e) => e.stopPropagation()}>
             <div className={styles.modalHeader}>
               <h3 style={{ fontSize: '1.2rem', color: 'var(--color-gold)', display: 'flex', alignItems: 'center', gap: '0.5rem', margin: 0 }}>
                 <span>📲</span> Reenviar Mensaje por WhatsApp
@@ -10356,10 +10384,11 @@ export default function AgendaPage() {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
       {/* BLOQUEO MODAL */}
-      {isBlockModalOpen && (
+      {isBlockModalOpen && typeof document !== 'undefined' && createPortal(
         <div
           className={styles.modalOverlay}
           onClick={(e) => {
@@ -10527,11 +10556,12 @@ export default function AgendaPage() {
               </div>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Toast Notification */}
-      {toast.show && (
+      {toast.show && typeof document !== 'undefined' && createPortal(
         <div style={{
           position: 'fixed',
           top: '20px',
@@ -10541,7 +10571,7 @@ export default function AgendaPage() {
           padding: '0.75rem 1.5rem',
           borderRadius: '8px',
           boxShadow: '0 4px 12px rgba(0, 0, 0, 0.4)',
-          zIndex: 9999,
+          zIndex: 10200,
           display: 'flex',
           alignItems: 'center',
           gap: '0.6rem',
@@ -10567,10 +10597,11 @@ export default function AgendaPage() {
           >
             &times;
           </button>
-        </div>
+        </div>,
+        document.body
       )}
       {/* Autogestión Notification Popup Modal */}
-      {autogestionAlert && (
+      {autogestionAlert && typeof document !== 'undefined' && createPortal(
         <div style={{
           position: 'fixed',
           bottom: '24px',
@@ -10582,7 +10613,7 @@ export default function AgendaPage() {
           borderRadius: '16px',
           padding: '18px 20px',
           boxShadow: '0 10px 30px rgba(0, 0, 0, 0.2)',
-          zIndex: 9999,
+          zIndex: 10100,
           animation: 'slideIn 0.25s ease forwards'
         }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
@@ -10644,11 +10675,12 @@ export default function AgendaPage() {
               Entendido
             </button>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Emergency Re-Authentication Modal for Session Recovery */}
-      {showReauthModal && (
+      {showReauthModal && typeof document !== 'undefined' && createPortal(
         <div style={{
           position: 'fixed',
           top: 0,
@@ -10759,7 +10791,8 @@ export default function AgendaPage() {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

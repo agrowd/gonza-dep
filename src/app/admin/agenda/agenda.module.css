@@ -1224,7 +1224,7 @@
     touch-action: auto !important;
     pointer-events: auto !important;
     -webkit-tap-highlight-color: transparent !important;
-    z-index: 2000 !important;
+    z-index: 2000;
   }
   .modalContent {
     padding: 0.85rem 0.75rem 3.5rem 0.75rem !important;

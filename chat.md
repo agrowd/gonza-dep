@@ -2797,3 +2797,10 @@
 - **Acción realizada (`D-208`)**:
   - Diagnóstico forense contra backups del `03/12` y `04/12`: al editar notas el `03/12` sobre la sesión bonificada del `07/10` (`valorTotal: 0`, `valorSeña: 14000`), el backend re-acreditó por error `saldoAFavor = 14000`, lo que el `09/12` marcó al turno `20/01/2027` como `SALDO_A_FAVOR` excluyendo los `\$14.000`.
   - Se blindó `PUT /api/admin/turnos/[id]`, se agregó toggle `"Cobró seña nueva hoy"` en Nuevo/Siguiente Turno (`agenda/page.js` + `POST /api/admin/turnos`), se configuró el `.xlsx` (`exportar-excel/route.js`) en A4 horizontal ajustado a **1 página de ancho** (`fitToPage="1"`, `fitToWidth="1"`, `wrapText="1"`), y se corrigió el turno de *Diego Claure* en PostgreSQL.
+
+
+
+---
+## 2026-12-15 08:40 — Modal Cancelar Turno y sub-modales detrás de la ficha abierta (D-209 / ERR-82)
+- **Usuario**: Envió 3 capturas reportando que al cancelar un turno desde la ficha (*Luca Asernitzky*), la ventana de *"Conservar Seña / Retener Seña"* quedaba detrás de la ficha abierta y recién se veía al cerrarla.
+- **Acción realizada (`D-209`)**: Se portaleó `cancelModalTurno`, `resendEmailModalTurno`, `resendWppModalTurno`, `isNewOpen`, `isBlockModalOpen`, `toast`, `autogestionAlert` y `showReauthModal` directamente a `document.body` en `src/app/admin/agenda/page.js`, y se eliminó `!important` de `.modalOverlay { z-index: 2000 }` en `@media (max-width: 600px)` (`agenda.module.css`) para que todos los sub-modales (`zIndex: 10000+`) aparezcan siempre por encima de la ficha abierta.

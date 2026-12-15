@@ -856,3 +856,11 @@ Next.js 16.2.9 con Turbopack intenta descargar y procesar binarios tipográficos
 3. `src/app/api/admin/estadisticas/exportar-excel/route.js`: agregada configuración OOXML A4 horizontal + `fitToWidth="1"` (`fitToPage="1"`), `wrapText="1"` con alto dinámico y anchos compactados.
 4. En `agenda_db`: limpiado `señaEstado` de `59eac170` (`20/01/2027`) a `NULL` y vinculado en `ead1772d.senasCobradasIds` (`D-208`).
 **Estado:** ✅ FIXED
+
+
+
+## ERR-82: Modal *"Cancelar Turno (Conservar / Retener Seña)"* y Sub-Modales Quedaban Detrás de la Ficha Abierta (`agenda/page.js`, 2026-12-15)
+**Síntoma:** Al pulsar `❌ Cancelar` dentro de la ficha abierta de un turno (*Luca Asernitzky* `11/12`), no se veía la ventana de *"Conservar Seña / Retener Seña"* y recién aparecía al cerrar la ficha (`media_1797334411986_0c03a9c7.jpg`).
+**Root Cause:** Desde `D-196`, la ficha (`isDetailsOpen`) se renderiza vía `createPortal(..., document.body)`, pero `cancelModalTurno` (y `resendEmailModalTurno`, `resendWppModalTurno`, `isNewOpen`, `isBlockModalOpen`, `toast`, `autogestionAlert`, `showReauthModal`) seguían dentro de `.contentArea` (stacking context inferior) y además `agenda.module.css` (`@media (max-width: 600px)`) forzaba `.modalOverlay { z-index: 2000 !important; }`, pisando los `zIndex: 10000` inline.
+**Solución:** Todos los modales secundarios y toasts/alertas de `src/app/admin/agenda/page.js` pasaron a `createPortal(..., document.body)` y se removió `!important` de `.modalOverlay` `z-index: 2000` en `src/app/admin/agenda/agenda.module.css` (`D-209`).
+**Estado:** ✅ FIXED

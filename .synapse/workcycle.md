@@ -3757,3 +3757,9 @@ Gonzalo Siri reportó en WhatsApp (`media_1794880228474_3af04c0b.jpg`): *"Turnos
   2. La impresión horizontal del `INFORME DE GANANCIA NETA` (Excel `.xlsx`) se partía en 2 páginas a lo ancho (`Zonas`, `Operador` y `TOTAL` en hoja aparte).
 - **Forense BD/Backups**: Confirmado en `agenda_db_20261203` -> `20261204` que al guardar notas sobre la sesión gratuita del `07/10` (`valorTotal: 0`, `valorSeña: 14000`) el `03/12 23:48:46`, `PUT /api/admin/turnos/[id]` disparó `señaExcedente -> Cliente.saldoAFavor = 14000`, provocando que el `09/12` el nuevo turno `59eac170` quedara con `señaEstado = 'SALDO_A_FAVOR'`.
 - **Solución aplicada (`D-208`)**: Blindaje en `[id]/route.js`, toggle explícito `"Cobró seña nueva hoy"` en `agenda/page.js` + `turnos/route.js`, configuración OOXML A4 horizontal a 1 página de ancho (`fitToPage="1"`, `orientation="landscape"`, `fitToWidth="1"`, `wrapText="1"`) en `exportar-excel/route.js`, saneamiento de `59eac170` / `ead1772d` en `agenda_db` y deploy a Producción/Staging.
+
+
+
+### 📝 15 de Diciembre (08:35 - 08:50) — `D-209` / `ERR-82`: Fix de Sub-Modales Detrás de la Ficha (`Cancelar Turno` / `Reenviar`)
+- **Reporte (`media_1797334369646_eee34b9c.jpg` a `0c03a9c7.jpg`)**: Al pulsar `❌ Cancelar` dentro de una ficha abierta (*Luca Asernitzky*), la ventana de *Conservar Seña / Retener Seña* aparecía **detrás** de la ficha y solo se veía al cerrarla.
+- **Causa y Fix**: La ficha (`isDetailsOpen`) ya usaba `createPortal(..., document.body)`, pero `cancelModalTurno`, `resendEmailModalTurno`, `resendWppModalTurno`, `isNewOpen`, `isBlockModalOpen`, `toast`, `autogestionAlert` y `showReauthModal` seguían dentro de `.contentArea` y `@media (max-width: 600px)` en `agenda.module.css` tenía `.modalOverlay { z-index: 2000 !important; }`. Portaleados todos a `document.body` y quitado `!important` del `z-index: 2000` móvil.
