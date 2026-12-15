@@ -2811,3 +2811,10 @@
 ## 2026-12-15 09:00 — Saludo de cumpleaños diferenciado: WhatsApp (con turno) vs Email (sin turno) (D-210)
 - **Usuario**: Pidió que los saludos de cumpleaños por **Email** se envíen únicamente a clientes **sin turno agendado** (sin WhatsApp) y los de **WhatsApp** únicamente a clientes **con turno agendado** (sin Email), para usar plantillas distintas.
 - **Acción realizada (`D-210`)**: Se actualizó `src/lib/whatsapp.js` (`checkAndSendReminders`), `src/app/admin/configuracion/page.js` y `src/app/api/admin/estadisticas/exportar-excel/route.js`. Si el cliente tiene un turno activo desde hoy en adelante, recibe solo `wtsp_birthday_template` por WhatsApp; si no tiene turno agendado, recibe solo `email_birthday_body` por Email. Compilado y desplegado en Producción y Staging.
+
+
+
+---
+## 2026-12-15 09:15 — Suma de saldo a favor a la seña y retorno a Agenda al cerrar ficha de cliente (D-211 / ERR-83)
+- **Usuario**: Envió 2 capturas de *Adrian Rasgido*: 1) el saldo a favor de `\$7.500` estaba reemplazando el valor de la seña en vez de sumarse a la seña del nuevo turno; 2) al cerrar la ficha de cliente abierta desde Agenda (`×`), terminaba en el módulo Clientes en vez de volver a Agenda.
+- **Acción realizada (`D-211`)**: Se corrigió `src/app/admin/agenda/page.js` para sumar el `saldoAFavor` a la seña calculada de las zonas (sin pisar `manualSeñaOverride`), se agregó contabilidad exacta del dinero fresco (`valorSeña - créditoAplicado`) en `src/lib/senaCalculations.js`, `POST /api/admin/turnos`, `senas-dia` y `estadisticas`, y se blindó `executeCloseProfile` en `src/app/admin/clientes/page.js` para volver siempre a `/admin/agenda` cuando se ingresó desde Agenda.

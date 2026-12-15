@@ -3771,3 +3771,14 @@ Gonzalo Siri reportó en WhatsApp (`media_1794880228474_3af04c0b.jpg`): *"Turnos
 - **Cambios**:
   - `src/lib/whatsapp.js`: en la sección `3. AUTOMATED BIRTHDAY GREETINGS (10:00 AM)`, se consulta si cada cumpleañero (no bloqueado) posee un turno activo desde hoy (`SEÑADO`, `REPROGRAMADO`, `PENDIENTE_AUTORIZACION`, `PENDIENTE_PAGO`, `CONSULTA`). Si tiene -> `sendWhatsAppMessage` con `wtsp_birthday_template` y log `[CUMPLEANOS]`. Si no tiene -> `sendBirthdayEmail` como antes. Deduplicación anual por canal y respeto de opt-outs.
   - `src/app/admin/configuracion/page.js` y `exportar-excel/route.js`: etiquetas aclaratorias en ambos bloques de Configuración y detalle del informe Modelo C.
+
+
+
+### 📝 15 de Diciembre (09:05 - 09:20) — `D-211` / `ERR-83`: Suma de Saldo a Favor a Seña + Retorno a Agenda al Cerrar Ficha
+- **Capturas (`media_1797336196677_4bf0fae6.png`, `bbdf316c.png`)**:
+  1. Al agendar siguiente turno con `saldoAFavor` (`$7.500`), el modal reemplazaba `valorSeña` por `$7.500` (`manualSeñaOverride = 7500`) en vez de sumarlo a la seña de las zonas.
+  2. Al cerrar la ficha de cliente abierta desde Agenda (`×`), devolvía/mostraba `/admin/clientes` en lugar de volver a `/admin/agenda`.
+- **Solución**:
+  - `agenda/page.js`: para excedentes de sesiones previas (`estado !== 'CANCELADO'`), ya no pisa `manualSeñaOverride` sino que suma `saldoAFavor` al `calculatedAutoSeña` (manteniendo cobertura directa solo en `CANCELADO / CONSERVADA`).
+  - `src/lib/senaCalculations.js` + `POST /api/admin/turnos` + `senas-dia` + `estadisticas`: cuando el saldo a favor se suma a una seña nueva (`valorSeña > saldoConsumidoEnSena`), se etiqueta `[Crédito aplicado a seña: $X]` para que Neto del día y Estadísticas sumen exactamente `valorSeña - X` (dinero fresco real).
+  - `clientes/page.js` + `agenda/page.js`: respaldo `clientes_return_agenda` en `sessionStorage` y redirección directa a `/admin/agenda` sin desmontar el modal antes de navegar.

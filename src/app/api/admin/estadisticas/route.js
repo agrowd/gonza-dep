@@ -3,6 +3,7 @@ import { cookies } from 'next/headers';
 import { verifySessionToken } from '@/lib/auth.js';
 import prisma from '@/lib/db.js';
 import { parseZonasOtrosLista } from '@/lib/zonasOtros.js';
+import { getFreshSenaCashAmount, isFreshSenaCash } from '@/lib/senaCalculations.js';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -408,19 +409,7 @@ export async function GET(request) {
       return t.estado === 'REALIZADO';
     };
 
-    // Helper sincronizado con senas-dia/route.js (D-157 / D-182 / D-191):
-    // Excluir señas provenientes de saldo a favor o seña guardada/conservada de un turno previo (no ingresó dinero nuevo a caja)
-    const isFreshSenaCash = (t) => {
-      if (!t || Number(t.valorSeña || 0) <= 0) return false;
-      if (t.estado === 'BLOQUEADO') return false;
-      if (t.estado === 'CANCELADO' && t.señaEstado !== 'PERDIDA') return false;
-      if (t.señaEstado === 'SALDO_A_FAVOR' || t.señaEstado === 'CONSERVADA') return false;
-      if (t.estado !== 'REALIZADO' && Number(t.dineroAFavor || 0) > 0) return false;
-      const obs = (t.observaciones || '').toLowerCase();
-      if (obs.includes('seña guardada') || obs.includes('saldo a favor') || obs.includes('seña conservada') || obs.includes('conservada')) return false;
-      return true;
-    };
-
+    // Helpers compartidos desde src/lib/senaCalculations.js (D-157 / D-182 / D-191 / D-211)
     const getSessionCashCollected = (t) => {
       const vTotal = Number(t.valorTotal || 0);
       const vSena = Number(t.valorSeña || 0);
@@ -436,8 +425,7 @@ export async function GET(request) {
       .reduce((acc, t) => acc + getSessionCashCollected(t).totalCobradoLocal, 0);
 
     const entradasSenasHoy = turnosHoyCreated
-      .filter(t => isFreshSenaCash(t))
-      .reduce((acc, t) => acc + Number(t.valorSeña || 0), 0);
+      .reduce((acc, t) => acc + getFreshSenaCashAmount(t), 0);
 
     const totalHoy = entradasTurnosHoy + entradasSenasHoy;
 
@@ -447,8 +435,7 @@ export async function GET(request) {
       .reduce((acc, t) => acc + getSessionCashCollected(t).totalCobradoLocal, 0);
 
     const entradasSenasSemana = turnosSemanaCreated
-      .filter(t => isFreshSenaCash(t))
-      .reduce((acc, t) => acc + Number(t.valorSeña || 0), 0);
+      .reduce((acc, t) => acc + getFreshSenaCashAmount(t), 0);
 
     const totalSemana = entradasTurnosSemana + entradasSenasSemana;
 
@@ -667,9 +654,9 @@ export async function GET(request) {
     let montoTurnosSinSiguiente = 0;
     const consumedFutureTurnoIds = new Set();
 
-    // A) Sesiones realizadas dentro del período
+      // A) Sesiones realizadas dentro del período
     turnosPeriodo.filter(t => isCompletedSession(t)).forEach(t => {
-      const vSena = Number(t.valorSeña || 0);
+      const vSena = getFreshSenaCashAmount(t);
       const { saldo, dineroAFavorFresco, totalCobradoLocal } = getSessionCashCollected(t);
       const fueCreadoEnPeriodo = createdInPeriodIds.has(t.id);
 
@@ -703,19 +690,19 @@ export async function GET(request) {
         // Múltiples turnos futuros: SOLO se cobran las señas seleccionadas explícitamente con checkbox
         if (selectedFutureIds.length > 0) {
           const checkedTurnos = allActiveFutureTurnos.filter(ft => selectedFutureIds.includes(ft.id));
-          checkedTurnos.forEach(ft => {
-            consumedFutureTurnoIds.add(ft.id);
-            senaSiguiente += Number(ft.valorSeña || 0);
-            nextTurnosAdded.push(ft);
-          });
+            checkedTurnos.forEach(ft => {
+              consumedFutureTurnoIds.add(ft.id);
+              senaSiguiente += getFreshSenaCashAmount(ft);
+              nextTurnosAdded.push(ft);
+            });
+          }
+        } else if (allActiveFutureTurnos.length === 1) {
+          // Un solo turno siguiente agendado en el período: mantiene el comportamiento automático habitual
+          const singleTurno = allActiveFutureTurnos[0];
+          consumedFutureTurnoIds.add(singleTurno.id);
+          senaSiguiente = getFreshSenaCashAmount(singleTurno);
+          nextTurnosAdded.push(singleTurno);
         }
-      } else if (allActiveFutureTurnos.length === 1) {
-        // Un solo turno siguiente agendado en el período: mantiene el comportamiento automático habitual
-        const singleTurno = allActiveFutureTurnos[0];
-        consumedFutureTurnoIds.add(singleTurno.id);
-        senaSiguiente = Number(singleTurno.valorSeña || 0);
-        nextTurnosAdded.push(singleTurno);
-      }
 
       const extraFavorSuffix = dineroAFavorFresco > 0 ? ` + Favor $${dineroAFavorFresco.toLocaleString('es-AR')}` : '';
 
@@ -759,7 +746,7 @@ export async function GET(request) {
     turnosCreatedPeriodo
       .filter(t => isFreshSenaCash(t) && !completedInPeriodIds.has(t.id) && !consumedFutureTurnoIds.has(t.id))
       .forEach(t => {
-        const vSena = Number(t.valorSeña || 0);
+        const vSena = getFreshSenaCashAmount(t);
         montoTurnosNuevos += vSena;
         itemsGananciaNeta.push(
           formatTurnoItem(t, {

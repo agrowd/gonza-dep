@@ -930,18 +930,34 @@ function ClientesPageContent() {
   const executeCloseProfile = () => {
     setShowProfileUnsavedModal(false);
     safeUnlockBodyScroll();
-    setIsProfileOpen(false);
-    if (fromPage === 'agenda' || currentUserRole === 'OPERADOR') {
+    let storedAgendaCtx = null;
+    try {
+      const raw = sessionStorage.getItem('clientes_return_agenda');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.ts && (Date.now() - Number(parsed.ts)) < 30 * 60 * 1000) {
+          storedAgendaCtx = parsed;
+        }
+        sessionStorage.removeItem('clientes_return_agenda');
+      }
+    } catch {}
+
+    if (fromPage === 'agenda' || currentUserRole === 'OPERADOR' || storedAgendaCtx) {
       const params = [];
-      if (dateParam) params.push(`date=${encodeURIComponent(dateParam)}`);
-      if (viewParam) params.push(`view=${encodeURIComponent(viewParam)}`);
-      if (turnoIdParam) params.push(`turnoId=${encodeURIComponent(turnoIdParam)}`);
+      const rDate = dateParam || storedAgendaCtx?.date;
+      const rView = viewParam || storedAgendaCtx?.view;
+      const rTurnoId = turnoIdParam || storedAgendaCtx?.turnoId;
+      if (rDate) params.push(`date=${encodeURIComponent(rDate)}`);
+      if (rView) params.push(`view=${encodeURIComponent(rView)}`);
+      if (rTurnoId) params.push(`turnoId=${encodeURIComponent(rTurnoId)}`);
       params.push('fromAgendaReturn=true');
       const queryStr = params.length > 0 ? `?${params.join('&')}` : '';
       window.location.href = `/admin/agenda${queryStr}`;
-    } else {
-      router.push('/admin/clientes');
+      return;
     }
+
+    setIsProfileOpen(false);
+    router.push('/admin/clientes');
   };
 
   // Handle modal close (guard against unsaved profile changes - D-199)
@@ -1230,6 +1246,7 @@ function ClientesPageContent() {
 
   // Navigate to individual profile via search param
   const handleClientClick = (clientId) => {
+    try { sessionStorage.removeItem('clientes_return_agenda'); } catch {}
     router.push(`/admin/clientes?id=${clientId}${fromPage ? `&from=${fromPage}` : ''}`);
   };
 
@@ -1707,7 +1724,7 @@ function ClientesPageContent() {
                   type="button"
                   onClick={handleCloseProfile}
                   className={agendaStyles.closeBtn}
-                  style={{ fontSize: '1.8rem', lineHeight: 1, flexShrink: 0, marginTop: '-0.25rem' }}
+                  style={{ fontSize: '1.8rem', lineHeight: 1, flexShrink: 0, marginTop: '-0.25rem', touchAction: 'manipulation' }}
                 >
                   &times;
                 </button>

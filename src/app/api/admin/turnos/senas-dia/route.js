@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { verifySessionToken } from '@/lib/auth.js';
 import prisma from '@/lib/db.js';
+import { getFreshSenaCashAmount } from '@/lib/senaCalculations.js';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -77,14 +78,15 @@ export async function GET(request) {
       }
     });
 
-    // Excluir turnos cuya seña provino de saldo a favor o seña guardada/conservada de un turno previo (no ingresó dinero nuevo a caja hoy) (D-157 / D-182 / D-191)
-    const turnosValidos = turnos.filter(t => {
-      if (t.señaEstado === 'SALDO_A_FAVOR' || t.señaEstado === 'CONSERVADA') return false;
-      if (t.estado !== 'REALIZADO' && Number(t.dineroAFavor || 0) > 0) return false;
-      const obs = (t.observaciones || '').toLowerCase();
-      if (obs.includes('seña guardada') || obs.includes('saldo a favor') || obs.includes('seña conservada') || obs.includes('conservada')) return false;
-      return true;
-    });
+    // Excluir turnos cuya seña provino de saldo a favor o seña guardada/conservada de un turno previo (D-157 / D-182 / D-191)
+    // Si hubo crédito parcial sumado a seña nueva ([Crédito aplicado a seña: $X]), solo se computa la diferencia fresca (D-211).
+    const turnosValidos = turnos
+      .map(t => {
+        const freshSena = getFreshSenaCashAmount(t);
+        if (freshSena <= 0) return null;
+        return freshSena !== Number(t.valorSeña || 0) ? { ...t, valorSeña: freshSena } : t;
+      })
+      .filter(Boolean);
 
     const totalSenas = turnosValidos.reduce((sum, t) => sum + Number(t.valorSeña || 0), 0);
 

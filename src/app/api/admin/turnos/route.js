@@ -531,6 +531,13 @@ export async function POST(request) {
     const saldoRestanteCliente = Math.max(0, clientAvailableSaldo - saldoConsumidoEnSena);
     const finalDineroAFavor = explicitDineroAFavor !== null ? explicitDineroAFavor : 0;
     const finalSeñaEstado = forceNewSena ? null : (body.señaEstado || (saldoConsumidoEnSena > 0 ? 'SALDO_A_FAVOR' : null));
+    let finalObservaciones = observaciones || '';
+    if (saldoConsumidoEnSena > 0 && finalValorSeña > saldoConsumidoEnSena) {
+      const creditTag = `[Crédito aplicado a seña: $${saldoConsumidoEnSena}]`;
+      if (!finalObservaciones.includes('[Crédito aplicado a seña:')) {
+        finalObservaciones = finalObservaciones ? `${finalObservaciones} ${creditTag}`.trim() : creditTag;
+      }
+    }
 
     const comisionUser = comisionUsuarioId ? String(comisionUsuarioId) : null;
     const comisionPct = comisionUser && comisionPorcentaje !== undefined && comisionPorcentaje !== null ? Number(comisionPorcentaje) : 0;
@@ -582,7 +589,7 @@ export async function POST(request) {
         montoEfectivo: Math.max(0, Number(body.montoEfectivo) || 0),
         montoTransferencia: Math.max(0, Number(body.montoTransferencia) || 0),
         dineroAFavor: finalDineroAFavor,
-        observaciones,
+        observaciones: finalObservaciones,
         notasGonzalo: finalNotasGonzalo
       },
       include: {

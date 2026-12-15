@@ -864,3 +864,15 @@ Next.js 16.2.9 con Turbopack intenta descargar y procesar binarios tipográficos
 **Root Cause:** Desde `D-196`, la ficha (`isDetailsOpen`) se renderiza vía `createPortal(..., document.body)`, pero `cancelModalTurno` (y `resendEmailModalTurno`, `resendWppModalTurno`, `isNewOpen`, `isBlockModalOpen`, `toast`, `autogestionAlert`, `showReauthModal`) seguían dentro de `.contentArea` (stacking context inferior) y además `agenda.module.css` (`@media (max-width: 600px)`) forzaba `.modalOverlay { z-index: 2000 !important; }`, pisando los `zIndex: 10000` inline.
 **Solución:** Todos los modales secundarios y toasts/alertas de `src/app/admin/agenda/page.js` pasaron a `createPortal(..., document.body)` y se removió `!important` de `.modalOverlay` `z-index: 2000` en `src/app/admin/agenda/agenda.module.css` (`D-209`).
 **Estado:** ✅ FIXED
+
+
+
+## ERR-83: Saldo a Favor Sobrescribía la Seña del Siguiente Turno y Cierre de Ficha de Cliente Mostraba Módulo Clientes en Lugar de Agenda (2026-12-15)
+**Síntoma:**
+1. En *Adrian Rasgido* (`\$22.500` de seña en turno de `\$15.000` -> `\$7.500` a favor), al agendar el siguiente turno el sistema reemplazaba la seña calculada por `\$7.500` en lugar de sumárselo a la seña del nuevo turno (`media_1797336196677_4bf0fae6.png`).
+2. Al abrir la ficha de un cliente desde Agenda y cerrarla (`×`), llevaba/mostraba el módulo Clientes en vez de volver a Agenda (`media_1797336217040_bbdf316c.png`).
+**Root Cause:**
+1. `agenda/page.js` (`4004` y `9234`) fijaba `manualSeñaOverride: saldoAFavor` al detectar `saldoAFavor > 0`, bloqueando el cálculo automático de seña de las zonas; además `senas-dia` y `estadisticas` excluían el 100% de cualquier turno con `señaEstado = 'SALDO_A_FAVOR'` sin descontar solo el crédito aplicado.
+2. `executeCloseProfile()` en `clientes/page.js` ejecutaba `setIsProfileOpen(false)` antes de redirigir (mostrando el listado de Clientes) y dependía únicamente de query params sin respaldo en `sessionStorage` ante recargas o navegaciones intermedias.
+**Solución:** Implementada suma `calculatedAutoSeña + saldoAFavor` (sin pisar `manualSeñaOverride`) para excedentes no cancelados, helper compartido `src/lib/senaCalculations.js` (`getFreshSenaCashAmount`) para contar exactamente la diferencia fresca en Neto/Estadísticas, y respaldo `clientes_return_agenda` + redirección directa en `executeCloseProfile()` sin desmontaje previo (`D-211`).
+**Estado:** ✅ FIXED

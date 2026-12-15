@@ -3770,15 +3770,18 @@ export default function AgendaPage() {
     const horaFinStr = addMinutesToTime(newTurno.horaInicio || '10:00', durMins);
 
     if (newTurno.selectedZoneIds.length === 0 && !newTurno.hasOtros) {
+      const excessCreditEmpty = (newTurno.señaEstado !== 'NUEVA' && lastClientTurnoInfo?.estado !== 'CANCELADO' && Number(lastClientTurnoInfo?.saldoAFavor || 0) > 0)
+        ? Number(lastClientTurnoInfo.saldoAFavor)
+        : 0;
       setNewTurno(prev => ({
         ...prev,
         horaFin: prev.manualHoraFinOverride ? prev.horaFin : horaFinStr,
         autoHoraFin: prev.manualHoraFinOverride ? prev.horaFin : horaFinStr,
         valorTotal: (prev.manualTotalOverride !== undefined && prev.manualTotalOverride !== null) ? prev.manualTotalOverride : 0,
-        valorSeña: (prev.manualSeñaOverride !== undefined && prev.manualSeñaOverride !== null) ? prev.manualSeñaOverride : 0,
+        valorSeña: (prev.manualSeñaOverride !== undefined && prev.manualSeñaOverride !== null) ? prev.manualSeñaOverride : excessCreditEmpty,
         autoTotal: 0,
         autoTotalZonas: 0,
-        autoSeña: (prev.manualSeñaOverride !== undefined && prev.manualSeñaOverride !== null) ? prev.manualSeñaOverride : 0,
+        autoSeña: (prev.manualSeñaOverride !== undefined && prev.manualSeñaOverride !== null) ? prev.manualSeñaOverride : excessCreditEmpty,
         bonificacion: 0
       }));
       return;
@@ -3809,16 +3812,20 @@ export default function AgendaPage() {
     }
 
     const calculatedAutoSeña = Math.round(finalTotal * 0.5);
+    const excessCreditToAdd = (newTurno.señaEstado !== 'NUEVA' && lastClientTurnoInfo?.estado !== 'CANCELADO' && Number(lastClientTurnoInfo?.saldoAFavor || 0) > 0)
+      ? Number(lastClientTurnoInfo.saldoAFavor)
+      : 0;
+    const autoSeñaWithCredit = calculatedAutoSeña + excessCreditToAdd;
 
     setNewTurno(prev => {
       const hasDiscount = (newTurno.descuentoTipo === 'PORCENTAJE' || newTurno.descuentoTipo === 'PESOS') && Number(newTurno.descuentoValor || 0) > 0;
       const unDiscountedSeña = calcs.valorSeña + Math.round(otrosExtra * 0.5);
       
-      let effectiveSeña = calculatedAutoSeña;
+      let effectiveSeña = autoSeñaWithCredit;
       if (prev.manualSeñaOverride !== undefined && prev.manualSeñaOverride !== null) {
         // If manualSeñaOverride was set to the 50% of the un-discounted price (the old bug) but a discount is active, recalculate to 50% of the new discounted total!
         if (hasDiscount && Number(prev.manualSeñaOverride) === unDiscountedSeña && unDiscountedSeña !== calculatedAutoSeña) {
-          effectiveSeña = calculatedAutoSeña;
+          effectiveSeña = autoSeñaWithCredit;
         } else {
           effectiveSeña = prev.manualSeñaOverride;
         }
@@ -3832,7 +3839,7 @@ export default function AgendaPage() {
         valorSeña: effectiveSeña,
         autoTotal: totalBaseCombinado,
         autoTotalZonas: baseZonasTotal,
-        autoSeña: calculatedAutoSeña,
+        autoSeña: autoSeñaWithCredit,
         bonificacion: bonificacion
       };
     });
@@ -3846,6 +3853,8 @@ export default function AgendaPage() {
     newTurno.manualTotalOverride,
     newTurno.manualSeñaOverride,
     newTurno.estado,
+    newTurno.señaEstado,
+    lastClientTurnoInfo,
     zones
   ]);
 
@@ -4001,7 +4010,13 @@ export default function AgendaPage() {
         .then(data => {
           if (data && data.found) {
             setLastClientTurnoInfo(data);
-            if (Number(data.saldoAFavor || 0) > 0 || data.señaEstado === 'CONSERVADA') {
+            if (Number(data.saldoAFavor || 0) > 0 && data.estado !== 'CANCELADO') {
+              // Excedente previo a favor: se suma a la seña calculada sin pisar manualSeñaOverride (D-211)
+              setNewTurno(prev => ({
+                ...prev,
+                señaEstado: prev.señaEstado === 'NUEVA' ? 'NUEVA' : 'SALDO_A_FAVOR'
+              }));
+            } else if (data.señaEstado === 'CONSERVADA' || Number(data.saldoAFavor || 0) > 0) {
               const val = Number(data.saldoAFavor || data.valorSeña || 0);
               setNewTurno(prev => ({
                 ...prev,
@@ -4154,7 +4169,9 @@ export default function AgendaPage() {
           }}>
             <span>
               {isApplyingSaldo
-                ? `🎁 Aplicando saldo a favor ($${Number(lastClientTurnoInfo.saldoAFavor).toLocaleString('es-AR')}) — No suma como ingreso nuevo`
+                ? (lastClientTurnoInfo.estado !== 'CANCELADO'
+                    ? `🎁 Saldo a favor ($${Number(lastClientTurnoInfo.saldoAFavor).toLocaleString('es-AR')}) sumado a la seña (el saldo previo no cuenta como ingreso nuevo)`
+                    : `🎁 Aplicando saldo a favor ($${Number(lastClientTurnoInfo.saldoAFavor).toLocaleString('es-AR')}) — No suma como ingreso nuevo`)
                 : '💵 Se registrará como seña nueva cobrada hoy (suma al neto)'}
             </span>
             <button
@@ -8594,6 +8611,14 @@ export default function AgendaPage() {
                               captureAgendaScroll(selectedTurno.id);
                               safeUnlockBodyScroll();
                               const dateStr = selectedDate ? toYYYYMMDD(selectedDate) : '';
+                              try {
+                                sessionStorage.setItem('clientes_return_agenda', JSON.stringify({
+                                  date: dateStr,
+                                  view: viewMode,
+                                  turnoId: selectedTurno.id,
+                                  ts: Date.now()
+                                }));
+                              } catch {}
                               window.location.href = `/admin/clientes?id=${selectedTurno.clienteId}&from=agenda&date=${dateStr}&view=${viewMode}&turnoId=${selectedTurno.id}`;
                             }
                           });
@@ -9231,7 +9256,11 @@ export default function AgendaPage() {
                                         otrosTexto: otrosZone ? (otrosZone.nombre?.replace(/^Otros:\s*/, '') || '') : prev.otrosTexto,
                                         otrosPrecio: otrosZone ? otrosZone.precio : prev.otrosPrecio,
                                         ...(data.metodoPago ? { metodoPago: data.metodoPago } : {}),
-                                        ...(Number(data.saldoAFavor || 0) > 0 ? { valorSeña: Number(data.saldoAFavor), manualSeñaOverride: Number(data.saldoAFavor), señaEstado: 'SALDO_A_FAVOR' } : (data.señaEstado === 'CONSERVADA' ? { valorSeña: data.valorSeña, manualSeñaOverride: data.valorSeña, señaEstado: 'SALDO_A_FAVOR' } : {}))
+                                        ...(Number(data.saldoAFavor || 0) > 0 && data.estado !== 'CANCELADO'
+                                          ? { señaEstado: 'SALDO_A_FAVOR' }
+                                          : (data.señaEstado === 'CONSERVADA' || Number(data.saldoAFavor || 0) > 0
+                                              ? { valorSeña: Number(data.saldoAFavor || data.valorSeña || 0), manualSeñaOverride: Number(data.saldoAFavor || data.valorSeña || 0), señaEstado: 'SALDO_A_FAVOR' }
+                                              : {}))
                                       }));
                                     } else if (data.metodoPago) {
                                       setNewTurno(prev => ({ ...prev, metodoPago: data.metodoPago }));
