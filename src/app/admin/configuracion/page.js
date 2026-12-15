@@ -3077,7 +3077,7 @@ export default function ConfiguracionPage() {
               </div>
 
               <div className={styles.formGroup}>
-                <label className={styles.label}>🎂 Saludo de Cumpleaños por WhatsApp (Enviado automáticamente a las 10:00 AM)</label>
+                <label className={styles.label}>🎂 Saludo de Cumpleaños por WhatsApp (Solo clientes CON turno agendado — 10:00 AM)</label>
                 <textarea 
                   className={`${styles.input} ${styles.textarea}`}
                   value={configs.wtsp_birthday_template}
@@ -3322,7 +3322,7 @@ export default function ConfiguracionPage() {
 
               {/* Email 8: Saludo de Cumpleaños */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', border: '1px solid var(--border-color)', padding: '1.25rem', borderRadius: '8px', marginBottom: '1.5rem', backgroundColor: 'rgba(255,255,255,0.01)' }}>
-                <div style={{ fontWeight: 'bold', fontSize: '0.95rem', color: '#ff7043' }}>🎂 Correo de Saludo de Cumpleaños (Enviado automáticamente a las 10:00 AM)</div>
+                <div style={{ fontWeight: 'bold', fontSize: '0.95rem', color: '#ff7043' }}>🎂 Correo de Saludo de Cumpleaños (Solo clientes SIN turno agendado — 10:00 AM)</div>
                 <div className={styles.formGroup}>
                   <label className={styles.label}>Asunto del Correo</label>
                   <input 

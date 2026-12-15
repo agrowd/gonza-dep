@@ -3763,3 +3763,11 @@ Gonzalo Siri reportó en WhatsApp (`media_1794880228474_3af04c0b.jpg`): *"Turnos
 ### 📝 15 de Diciembre (08:35 - 08:50) — `D-209` / `ERR-82`: Fix de Sub-Modales Detrás de la Ficha (`Cancelar Turno` / `Reenviar`)
 - **Reporte (`media_1797334369646_eee34b9c.jpg` a `0c03a9c7.jpg`)**: Al pulsar `❌ Cancelar` dentro de una ficha abierta (*Luca Asernitzky*), la ventana de *Conservar Seña / Retener Seña* aparecía **detrás** de la ficha y solo se veía al cerrarla.
 - **Causa y Fix**: La ficha (`isDetailsOpen`) ya usaba `createPortal(..., document.body)`, pero `cancelModalTurno`, `resendEmailModalTurno`, `resendWppModalTurno`, `isNewOpen`, `isBlockModalOpen`, `toast`, `autogestionAlert` y `showReauthModal` seguían dentro de `.contentArea` y `@media (max-width: 600px)` en `agenda.module.css` tenía `.modalOverlay { z-index: 2000 !important; }`. Portaleados todos a `document.body` y quitado `!important` del `z-index: 2000` móvil.
+
+
+
+### 📝 15 de Diciembre (08:55 - 09:10) — `D-210`: Saludo de Cumpleaños Diferenciado (WhatsApp CON turno / Email SIN turno)
+- **Pedido**: Enviar el saludo de cumpleaños por **WhatsApp únicamente** a clientes que tengan un turno agendado (sin email), y por **Email únicamente** a quienes no tengan turno agendado (sin WhatsApp).
+- **Cambios**:
+  - `src/lib/whatsapp.js`: en la sección `3. AUTOMATED BIRTHDAY GREETINGS (10:00 AM)`, se consulta si cada cumpleañero (no bloqueado) posee un turno activo desde hoy (`SEÑADO`, `REPROGRAMADO`, `PENDIENTE_AUTORIZACION`, `PENDIENTE_PAGO`, `CONSULTA`). Si tiene -> `sendWhatsAppMessage` con `wtsp_birthday_template` y log `[CUMPLEANOS]`. Si no tiene -> `sendBirthdayEmail` como antes. Deduplicación anual por canal y respeto de opt-outs.
+  - `src/app/admin/configuracion/page.js` y `exportar-excel/route.js`: etiquetas aclaratorias en ambos bloques de Configuración y detalle del informe Modelo C.

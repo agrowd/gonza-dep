@@ -485,9 +485,9 @@ export async function POST(request) {
     // 8. Summary Body Rows
     if (isModelC) {
       const modelCRows = [
-        { leftLabel: 'Cantidad de cumpleañeros', leftVal: summary.cantidadCumpleaneros || items.length, rightLabel: 'Canal de envío', rightVal: 'Únicamente por Email' },
+        { leftLabel: 'Cantidad de cumpleañeros', leftVal: summary.cantidadCumpleaneros || items.length, rightLabel: 'Canal de envío', rightVal: 'WhatsApp (con turno) / Email (sin turno)' },
         { leftLabel: 'Clientes con Email activo', leftVal: summary.conEmail || 0, rightLabel: 'Horario del cron', rightVal: '10:00 AM (Día de cumpleaños)' },
-        { leftLabel: 'Clientes con WhatsApp registrado', leftVal: summary.conWpp || 0, rightLabel: 'Plantilla de saludo', rightVal: 'email_birthday_body' }
+        { leftLabel: 'Clientes con WhatsApp registrado', leftVal: summary.conWpp || 0, rightLabel: 'Plantillas de saludo', rightVal: 'wtsp_birthday / email_birthday' }
       ];
 
       for (const r of modelCRows) {

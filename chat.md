@@ -2804,3 +2804,10 @@
 ## 2026-12-15 08:40 — Modal Cancelar Turno y sub-modales detrás de la ficha abierta (D-209 / ERR-82)
 - **Usuario**: Envió 3 capturas reportando que al cancelar un turno desde la ficha (*Luca Asernitzky*), la ventana de *"Conservar Seña / Retener Seña"* quedaba detrás de la ficha abierta y recién se veía al cerrarla.
 - **Acción realizada (`D-209`)**: Se portaleó `cancelModalTurno`, `resendEmailModalTurno`, `resendWppModalTurno`, `isNewOpen`, `isBlockModalOpen`, `toast`, `autogestionAlert` y `showReauthModal` directamente a `document.body` en `src/app/admin/agenda/page.js`, y se eliminó `!important` de `.modalOverlay { z-index: 2000 }` en `@media (max-width: 600px)` (`agenda.module.css`) para que todos los sub-modales (`zIndex: 10000+`) aparezcan siempre por encima de la ficha abierta.
+
+
+
+---
+## 2026-12-15 09:00 — Saludo de cumpleaños diferenciado: WhatsApp (con turno) vs Email (sin turno) (D-210)
+- **Usuario**: Pidió que los saludos de cumpleaños por **Email** se envíen únicamente a clientes **sin turno agendado** (sin WhatsApp) y los de **WhatsApp** únicamente a clientes **con turno agendado** (sin Email), para usar plantillas distintas.
+- **Acción realizada (`D-210`)**: Se actualizó `src/lib/whatsapp.js` (`checkAndSendReminders`), `src/app/admin/configuracion/page.js` y `src/app/api/admin/estadisticas/exportar-excel/route.js`. Si el cliente tiene un turno activo desde hoy en adelante, recibe solo `wtsp_birthday_template` por WhatsApp; si no tiene turno agendado, recibe solo `email_birthday_body` por Email. Compilado y desplegado en Producción y Staging.

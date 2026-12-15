@@ -1017,13 +1017,15 @@ export async function checkAndSendReminders(force = false) {
     }
 
     // ==========================================
-    // 3. AUTOMATED BIRTHDAY GREETINGS (10:00 AM) - ÚNICAMENTE POR MAIL (NO WPP)
+    // 3. AUTOMATED BIRTHDAY GREETINGS (10:00 AM)
+    //    - CON turno agendado (hoy o futuro activo) => ÚNICAMENTE POR WHATSAPP (sin Email)
+    //    - SIN turno agendado => ÚNICAMENTE POR EMAIL (sin WhatsApp) (D-210)
     // ==========================================
     try {
       const allClientsWithBirthday = await prisma.cliente.findMany({
         where: {
           fechaNacimiento: { not: null },
-          estado: 'ACTIVO'
+          bloqueado: false
         }
       });
 
@@ -1031,6 +1033,7 @@ export async function checkAndSendReminders(force = false) {
       const currentDay = argToday.getUTCDate();
       const currentYear = argToday.getUTCFullYear();
       const startOfCurrentYear = new Date(`${currentYear}-01-01T00:00:00.000Z`);
+      const startOfTodayArgUtc = new Date(`${todayStr}T00:00:00.000Z`);
 
       const birthdayClients = allClientsWithBirthday.filter(c => {
         if (!c.fechaNacimiento) return false;
@@ -1039,7 +1042,38 @@ export async function checkAndSendReminders(force = false) {
       });
 
       if (birthdayClients.length > 0) {
-        console.log(`[Reminder Cron] Found ${birthdayClients.length} clients with birthday today (${currentDay}/${currentMonth})! Sending greetings strictly via EMAIL...`);
+        const bdayClientIds = birthdayClients.map(c => c.id);
+        const activeFutureTurnos = await prisma.turno.findMany({
+          where: {
+            clienteId: { in: bdayClientIds },
+            fecha: { gte: startOfTodayArgUtc },
+            estado: { in: ['SEÑADO', 'REPROGRAMADO', 'PENDIENTE_AUTORIZACION', 'PENDIENTE_PAGO', 'CONSULTA'] }
+          },
+          select: {
+            id: true,
+            clienteId: true,
+            fecha: true,
+            horaInicio: true,
+            horaFin: true,
+            zonas: true
+          },
+          orderBy: [{ fecha: 'asc' }, { horaInicio: 'asc' }]
+        });
+
+        const nextTurnoByClient = new Map();
+        for (const ft of activeFutureTurnos) {
+          if (!nextTurnoByClient.has(ft.clienteId)) {
+            nextTurnoByClient.set(ft.clienteId, ft);
+          }
+        }
+
+        const wtspBdayConf = await prisma.configuracion.findUnique({ where: { key: 'wtsp_birthday_template' } });
+        const rawWtspBdayTemplate = (wtspBdayConf?.value || '').trim();
+        const wtspBdayTemplate = (rawWtspBdayTemplate && rawWtspBdayTemplate !== '.')
+          ? rawWtspBdayTemplate
+          : '¡Feliz cumpleaños [Nombre]! 🎉🎂 Desde Gonzalo Depilación te deseamos que pases un excelente día.';
+
+        console.log(`[Reminder Cron] Found ${birthdayClients.length} clients with birthday today (${currentDay}/${currentMonth})! Routing: con turno -> WHATSAPP, sin turno -> EMAIL.`);
 
         for (const c of birthdayClients) {
           if (c.notifCumpleanos === false) {
@@ -1047,59 +1081,151 @@ export async function checkAndSendReminders(force = false) {
             continue;
           }
 
-          if (!c.email || !c.email.trim()) {
-            console.log(`[Reminder Cron] Client ${c.nombreCompleto} has birthday today but no email address configured. Skipping.`);
-            continue;
-          }
+          const scheduledTurno = nextTurnoByClient.get(c.id) || null;
 
-          if (!canSendNotification(c, 'EMAIL', 'ALTA')) {
-            console.log(`[Reminder Cron] Notifications via EMAIL disabled for client ${c.nombreCompleto}. Skipping.`);
-            continue;
-          }
-
-          // Check if already greeted via email this year
-          const alreadyGreeted = await prisma.notificacion.findFirst({
-            where: {
-              clienteId: c.id,
-              canal: 'EMAIL',
-              mensaje: { contains: 'cumpleaños' },
-              fechaEnvio: { gte: startOfCurrentYear },
-              estado: 'ENVIADO'
+          if (scheduledTurno) {
+            // CON turno agendado => ÚNICAMENTE WHATSAPP (sin Email)
+            if (!c.whatsapp || !c.whatsapp.trim()) {
+              console.log(`[Reminder Cron] Client ${c.nombreCompleto} has scheduled turno & birthday today, but no WhatsApp configured. Skipping.`);
+              continue;
             }
-          });
 
-          if (alreadyGreeted) {
-            console.log(`[Reminder Cron] Client ${c.nombreCompleto} was already greeted via EMAIL for their birthday this year. Skipping.`);
-            continue;
-          }
+            if (!canSendNotification(c, 'WHATSAPP', 'ALTA')) {
+              console.log(`[Reminder Cron] Notifications via WHATSAPP disabled for client ${c.nombreCompleto}. Skipping.`);
+              continue;
+            }
 
-          try {
-            console.log(`[Reminder Cron] Sending birthday greeting email to ${c.nombreCompleto} (${c.email})...`);
-            await sendBirthdayEmail(c.email, c.nombreCompleto);
-
-            await prisma.notificacion.create({
-              data: {
+            const alreadyGreetedWpp = await prisma.notificacion.findFirst({
+              where: {
                 clienteId: c.id,
-                canal: 'EMAIL',
-                mensaje: `Correo de cumpleaños automático enviado con éxito a ${c.email}`,
+                canal: 'WHATSAPP',
+                OR: [
+                  { mensaje: { contains: '[CUMPLEANOS]' } },
+                  { mensaje: { contains: 'cumpleaños' } }
+                ],
+                fechaEnvio: { gte: startOfCurrentYear },
                 estado: 'ENVIADO'
               }
             });
-          } catch (err) {
-            console.error(`[Reminder Cron] Failed to send birthday greeting email to ${c.nombreCompleto}:`, err);
-            await prisma.notificacion.create({
-              data: {
+
+            if (alreadyGreetedWpp) {
+              console.log(`[Reminder Cron] Client ${c.nombreCompleto} was already greeted via WHATSAPP for their birthday this year. Skipping.`);
+              continue;
+            }
+
+            const fullName = (c.nombreCompleto || 'Cliente').trim();
+            const parts = fullName.split(/\s+/);
+            const firstName = parts[0] || 'Cliente';
+            const lastName = parts.slice(1).join(' ');
+
+            let parsedWppMsg = wtspBdayTemplate
+              .replaceAll('[Nombre]', firstName)
+              .replaceAll('[Apellido]', lastName)
+              .replaceAll('{cliente}', fullName)
+              .replaceAll('[Cliente]', fullName);
+
+            const tDate = new Date(scheduledTurno.fecha);
+            const tDay = String(tDate.getUTCDate()).padStart(2, '0');
+            const tMonth = String(tDate.getUTCMonth() + 1).padStart(2, '0');
+            const tYear = tDate.getUTCFullYear();
+            const fechaTurnoStr = `${tDay}/${tMonth}/${tYear}`;
+            const horarioStr = `${scheduledTurno.horaInicio || ''}${scheduledTurno.horaFin ? ` a ${scheduledTurno.horaFin}` : ''}`.trim();
+            let zonesText = '';
+            try {
+              const pz = JSON.parse(scheduledTurno.zonas || '[]');
+              if (Array.isArray(pz)) zonesText = pz.map(z => z.nombre || z).filter(Boolean).join(', ');
+            } catch {}
+
+            parsedWppMsg = parsedWppMsg
+              .replaceAll('[FechaTurno]', fechaTurnoStr)
+              .replaceAll('[Horario]', horarioStr)
+              .replaceAll('[HoraInicio]', scheduledTurno.horaInicio || '')
+              .replaceAll('[HoraFin]', scheduledTurno.horaFin || '')
+              .replaceAll('[Zonas]', zonesText);
+
+            try {
+              console.log(`[Reminder Cron] Sending birthday WHATSAPP to ${c.nombreCompleto} (${c.whatsapp}) [has scheduled turno ${scheduledTurno.id}]...`);
+              await sendWhatsAppMessage(c.whatsapp, parsedWppMsg);
+
+              await prisma.notificacion.create({
+                data: {
+                  clienteId: c.id,
+                  turnoId: scheduledTurno.id,
+                  canal: 'WHATSAPP',
+                  mensaje: `[CUMPLEANOS] Saludo de cumpleaños automático enviado por WhatsApp: ${parsedWppMsg}`,
+                  estado: 'ENVIADO'
+                }
+              });
+              await new Promise(r => setTimeout(r, 1500));
+            } catch (err) {
+              console.error(`[Reminder Cron] Failed to send birthday WHATSAPP to ${c.nombreCompleto}:`, err);
+              hasWppErrors = true;
+              await prisma.notificacion.create({
+                data: {
+                  clienteId: c.id,
+                  turnoId: scheduledTurno.id,
+                  canal: 'WHATSAPP',
+                  mensaje: `[CUMPLEANOS_FALLIDO] Error al enviar saludo de cumpleaños por WhatsApp: ${err.message}`,
+                  estado: 'FALLIDO'
+                }
+              });
+            }
+          } else {
+            // SIN turno agendado => ÚNICAMENTE EMAIL (sin WhatsApp)
+            if (!c.email || !c.email.trim()) {
+              console.log(`[Reminder Cron] Client ${c.nombreCompleto} has birthday today (sin turno) but no email address configured. Skipping.`);
+              continue;
+            }
+
+            if (!canSendNotification(c, 'EMAIL', 'ALTA')) {
+              console.log(`[Reminder Cron] Notifications via EMAIL disabled for client ${c.nombreCompleto}. Skipping.`);
+              continue;
+            }
+
+            // Check if already greeted via email this year
+            const alreadyGreeted = await prisma.notificacion.findFirst({
+              where: {
                 clienteId: c.id,
                 canal: 'EMAIL',
-                mensaje: `Error al enviar correo de cumpleaños a ${c.email}: ${err.message}`,
-                estado: 'FALLIDO'
+                mensaje: { contains: 'cumpleaños' },
+                fechaEnvio: { gte: startOfCurrentYear },
+                estado: 'ENVIADO'
               }
             });
+
+            if (alreadyGreeted) {
+              console.log(`[Reminder Cron] Client ${c.nombreCompleto} was already greeted via EMAIL for their birthday this year. Skipping.`);
+              continue;
+            }
+
+            try {
+              console.log(`[Reminder Cron] Sending birthday greeting email to ${c.nombreCompleto} (${c.email}) [sin turno agendado]...`);
+              await sendBirthdayEmail(c.email, c.nombreCompleto);
+
+              await prisma.notificacion.create({
+                data: {
+                  clienteId: c.id,
+                  canal: 'EMAIL',
+                  mensaje: `Correo de cumpleaños automático enviado con éxito a ${c.email}`,
+                  estado: 'ENVIADO'
+                }
+              });
+            } catch (err) {
+              console.error(`[Reminder Cron] Failed to send birthday greeting email to ${c.nombreCompleto}:`, err);
+              await prisma.notificacion.create({
+                data: {
+                  clienteId: c.id,
+                  canal: 'EMAIL',
+                  mensaje: `Error al enviar correo de cumpleaños a ${c.email}: ${err.message}`,
+                  estado: 'FALLIDO'
+                }
+              });
+            }
           }
         }
       }
     } catch (bdayErr) {
-      console.error('[Reminder Cron] Error processing birthday greetings via email:', bdayErr);
+      console.error('[Reminder Cron] Error processing birthday greetings:', bdayErr);
     }
 
     if (!hasWppErrors) {
