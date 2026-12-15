@@ -4,6 +4,7 @@ import { calculateTurnDetails } from '@/lib/calculations.js';
 import { normalizeWhatsApp } from '@/lib/whatsapp.js';
 import { cleanupExpiredPendingPayments } from '@/lib/cleanup.js';
 import { emailsMatch, findClientByEmail } from '@/lib/emailNormalize.js';
+import { validateRealEmail, validateClientIdentity, getClientIp, checkRateLimit } from '@/lib/autogestionSecurity.js';
 
 function timeToMinutes(timeStr) {
   if (!timeStr) return 0;
@@ -74,8 +75,23 @@ async function hasOverlappingTurno(fechaStr, horaInicio, horaFin, excludeTurnoId
 
 export async function POST(request) {
   try {
+    const clientIp = getClientIp(request);
+    const rate = checkRateLimit(clientIp, { maxRequests: 6, windowMs: 15 * 60 * 1000 });
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { error: 'Realizaste demasiados intentos seguidos. Esperá unos minutos o escribinos directo por WhatsApp.' },
+        { status: 429 }
+      );
+    }
+
     await cleanupExpiredPendingPayments();
     const body = await request.json();
+
+    // Honeypot anti-bot field
+    if (body.website && String(body.website).trim() !== '') {
+      return NextResponse.json({ error: 'Solicitud inválida.' }, { status: 400 });
+    }
+
     const {
       nombreCompleto,
       whatsapp,
@@ -99,6 +115,17 @@ export async function POST(request) {
         { error: 'Todos los campos obligatorios son requeridos.' },
         { status: 400 }
       );
+    }
+
+    const emailCheck = await validateRealEmail(email);
+    if (!emailCheck.valid) {
+      return NextResponse.json({ error: emailCheck.reason }, { status: 400 });
+    }
+
+    const normalizedWaCheck = normalizeWhatsApp(whatsapp);
+    const identityCheck = validateClientIdentity(nombreCompleto, normalizedWaCheck);
+    if (!identityCheck.valid) {
+      return NextResponse.json({ error: identityCheck.reason }, { status: 400 });
     }
 
     // Argentina timezone checks

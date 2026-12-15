@@ -3796,3 +3796,11 @@ Gonzalo Siri reportó en WhatsApp (`media_1794880228474_3af04c0b.jpg`): *"Turnos
     - **Ítem 10**: `23/12` bloqueado (`prisma.$queryRaw` sobre `Bloqueo` incluyendo `FIJO`) -> `periodSlots: 0 | unavailable: true | mentions23Blocked: true`.
     - **Ítem 11**: *Luis Di Blasio* (`REALIZADO` excluido de `activeUpcoming`) -> `isCancelingOrReschedulingActive: false | isLessThan72BusinessHours: false`.
     - **WhatsApp `:3007`**: `{"status":"CONNECTED"}`.
+
+
+### 📌 15 de Diciembre (17:35 - 17:45) — `D-213`: Validación Real de Email, Honeypot y Rate Limit en Autogestión
+- **Motivo**: Caso *Alwx Ko* (`aa@zz.com`, `5491127766225`) donde un usuario real desde Android Chrome envió el formulario con email inventado y cerró antes de enviar el link `wa.me`.
+- **Cambios**:
+  - `src/lib/autogestionSecurity.js`: `validateRealEmail` (lista negra de dominios descartables/falsos + DNS MX/A lookup), `validateClientIdentity`, `checkRateLimit` (`6` req / `15` min por IP).
+  - `src/app/api/reservas/crear/route.js` y `src/app/page.js`: integrado rate limit, honeypot `website` y validaciones de email/identidad.
+  - Compilado localmente (`npm run build`), pusheado a `main` y `staging`, y desplegado en VPS (`gonzalo-agenda` y `gonzalo-agenda-staging`).

@@ -96,6 +96,7 @@ export default function Home() {
   const [submitting, setSubmitting] = useState(false);
   const [bookingSuccess, setBookingSuccess] = useState(null);
   const [errorMessage, setErrorMessage] = useState('');
+  const [honeypotWebsite, setHoneypotWebsite] = useState('');
 
   // 1. Fetch Zones catalog (anti-cache + iOS WebKit BFCache / visibility / Step 2 refresh - D-194)
   const fetchAutogestionZones = useCallback(() => {
@@ -815,7 +816,8 @@ Duración: ${duracionMinutos} min`;
             customDuracion: isRepeatingLastZones && repeatTurnoData ? repeatTurnoData.duracionMinutos : undefined,
             customValorTotal: valorTotal,
             customValorSeña: valorSeña,
-            customZonasText: isRepeatingLastZones && repeatTurnoData ? repeatTurnoData.zonasTexto : undefined
+            customZonasText: isRepeatingLastZones && repeatTurnoData ? repeatTurnoData.zonasTexto : undefined,
+            website: honeypotWebsite
           })
         });
         const data = await res.json();
@@ -2095,6 +2097,20 @@ Duración: ${duracionMinutos} min`;
                     <li>No tomar sol ni rayos UV 48hs antes ni después de la sesión.</li>
                     <li>La tolerancia por llegada tarde es de 5 minutos al ser turnos exactos.</li>
                   </ul>
+                </div>
+
+                {/* Honeypot anti-bot field (hidden from real users) */}
+                <div style={{ position: 'absolute', left: '-9999px', width: '1px', height: '1px', overflow: 'hidden' }} aria-hidden="true">
+                  <label htmlFor="hp-website">Sitio web</label>
+                  <input
+                    id="hp-website"
+                    type="text"
+                    name="website"
+                    tabIndex={-1}
+                    autoComplete="off"
+                    value={honeypotWebsite}
+                    onChange={(e) => setHoneypotWebsite(e.target.value)}
+                  />
                 </div>
 
                 {/* Error message in Step 4 if any occurs */}

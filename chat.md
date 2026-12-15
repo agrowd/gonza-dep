@@ -2824,3 +2824,8 @@
 ### Sesión 15/12/2026 — Ítems 2, 4, 7, 10 y 11 (`D-212`)
 - **Ítem 2**: Adrián Rasgido (`11/12/2026`) corregido en `agenda_db` (`$22.500` de seña fresca + `$2.500` de crédito previo).
 - **Ítems 4, 7, 10, 11**: `ia-gonzadep` (`contextBuilder.js` y `whatsapp.js`) desplegado y verificado en vivo en VPS con WhatsApp `CONNECTED`.
+
+
+---
+### Sesión 15/12/2026 (tarde) — Protecciones Autogestión (`D-213`)
+- Agregado `src/lib/autogestionSecurity.js`, honeypot `website` en `src/app/page.js`, y validación DNS MX/rate-limit en `POST /api/reservas/crear`.
