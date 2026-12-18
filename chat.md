@@ -2829,3 +2829,8 @@
 ---
 ### Sesión 15/12/2026 (tarde) — Protecciones Autogestión (`D-213`)
 - Agregado `src/lib/autogestionSecurity.js`, honeypot `website` en `src/app/page.js`, y validación DNS MX/rate-limit en `POST /api/reservas/crear`.
+
+
+---
+### Sesión 18/12/2026 — Fix `turnosNuevos` con `NO_ASISTIO` (`D-214`)
+- Corregido `src/app/api/admin/turnos/senas-dia/route.js` para excluir `NO_ASISTIO` al detectar si un turno cobrado hoy es "Turno Siguiente" o "Turno Nuevo" (caso *Alejo Villarreal Rubini* `17/12/2026`).

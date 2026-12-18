@@ -104,7 +104,7 @@ export async function GET(request) {
           gte: startOfDay,
           lte: endOfDay
         },
-        estado: { not: 'CANCELADO' },
+        estado: { notIn: ['CANCELADO', 'NO_ASISTIO'] },
         id: { notIn: turnosValidos.map(t => t.id) }
       },
       select: {

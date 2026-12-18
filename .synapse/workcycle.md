@@ -3804,3 +3804,8 @@ Gonzalo Siri reportó en WhatsApp (`media_1794880228474_3af04c0b.jpg`): *"Turnos
   - `src/lib/autogestionSecurity.js`: `validateRealEmail` (lista negra de dominios descartables/falsos + DNS MX/A lookup), `validateClientIdentity`, `checkRateLimit` (`6` req / `15` min por IP).
   - `src/app/api/reservas/crear/route.js` y `src/app/page.js`: integrado rate limit, honeypot `website` y validaciones de email/identidad.
   - Compilado localmente (`npm run build`), pusheado a `main` y `staging`, y desplegado en VPS (`gonzalo-agenda` y `gonzalo-agenda-staging`).
+
+
+### 📌 18 de Diciembre (11:22 - 11:30) — `D-214` / `ERR-84`: Turno `NO_ASISTIO` ocultaba nuevo turno en `turnosNuevos` de Agenda
+- **Reporte**: *Alejo Villarreal Rubini* (`17/12/2026` `NO_ASISTIO`) transfirió seña (`$80.000`) para un nuevo turno (`22/01/2027`), pero no figuraba arriba en *Nuevos turnos contratados hoy* (`countNuevos: 0`).
+- **Causa y Fix**: `src/app/api/admin/turnos/senas-dia/route.js` (línea 107) solo excluía `CANCELADO` en `turnosEnEstaFecha`. Actualizado a `estado: { notIn: ['CANCELADO', 'NO_ASISTIO'] }`.
