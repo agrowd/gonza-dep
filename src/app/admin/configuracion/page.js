@@ -2805,7 +2805,7 @@ export default function ConfiguracionPage() {
             <form onSubmit={handleSaveConfigs} className={styles.form} style={{ maxWidth: '750px' }}>
               <div style={{ fontWeight: 'bold', fontSize: '1.1rem', color: 'var(--color-gold)', marginBottom: '1rem' }}>Mensajes de WhatsApp</div>
               <div className={styles.formGroup}>
-                <label className={styles.label}>Recordatorio de Turno (48hs Antes)</label>
+                <label className={styles.label}>Recordatorio de Turno (24hs Antes)</label>
                 <textarea 
                   className={`${styles.input} ${styles.textarea}`}
                   value={configs.wtsp_reminder_template}
@@ -3405,7 +3405,7 @@ export default function ConfiguracionPage() {
                   max="168"
                   required
                 />
-                <span style={{ fontWeight: 600, color: 'var(--text-secondary)', fontSize: '0.9rem' }}>horas (Por defecto: 72 hs = 3 días hábiles)</span>
+                <span style={{ fontWeight: 600, color: 'var(--text-secondary)', fontSize: '0.9rem' }}>horas (Por defecto: 48 hs = 2 días hábiles)</span>
               </div>
             </div>
 

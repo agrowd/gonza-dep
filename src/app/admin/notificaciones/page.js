@@ -454,7 +454,7 @@ export default function NotificacionesPage() {
             >
               <option value="current">📅 Turnos de la Semana Actual</option>
               <option value="next">📅 Turnos de la Próxima Semana</option>
-              <option value="2days">⏰ Turnos en 2 Días (Recordatorio 48hs)</option>
+              <option value="2days">⏰ Turnos de mañana (Recordatorio 24hs)</option>
               <option value="va_a_avisar">⏳ Clientes "Va a avisar"</option>
               <option value="mantenimiento">🛠️ Clientes en "Mantenimiento"</option>
             </select>

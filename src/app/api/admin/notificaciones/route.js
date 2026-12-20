@@ -308,7 +308,7 @@ export async function GET(request) {
     if (category === '2days') {
       const argToday = getArgentinaDate();
       const targetDate = new Date(Date.UTC(argToday.getUTCFullYear(), argToday.getUTCMonth(), argToday.getUTCDate()));
-      targetDate.setUTCDate(targetDate.getUTCDate() + 2);
+      targetDate.setUTCDate(targetDate.getUTCDate() + 1);
       
       startRange = new Date(targetDate);
       startRange.setUTCHours(0, 0, 0, 0);
