@@ -8,6 +8,7 @@ import { normalizeWhatsApp, sendWhatsAppMessage, sendNewClientWelcomeImages, par
 import { syncActiveFutureTurnosPrices } from '@/lib/turnoPriceSync.js';
 import { getEligibleComisionGestiones } from '@/lib/comisionGestion.js';
 import { cleanOtrosTextoForSave } from '@/lib/zonasOtros.js';
+import { getActiveIndividualDiscount, applyIndividualDiscount, syncIndividualDiscountConsumption } from '@/lib/descuentoIndividual.js';
 
 let lastTurnosSyncTimestamp = 0;
 
@@ -463,6 +464,36 @@ export async function POST(request) {
       if (valorSeña === undefined || valorSeña === '') finalValorSeña = Math.round(finalValorTotal * 0.5);
     }
 
+    // Descuento individual por cliente (D-216)
+    const activeCliDiscount = getActiveIndividualDiscount(clientRecord);
+    let finalPrecioLista = body.precioLista !== undefined && body.precioLista !== ''
+      ? Math.max(0, Number(body.precioLista))
+      : Math.max(0, Number(coreDetails?.valorTotal || finalValorTotal || 0));
+    let finalPromoDescuentoMonto = Math.max(0, Number(body.promoDescuentoMonto || 0));
+    let finalDescuentoIndivPct = 0;
+    let finalDescuentoIndivMonto = 0;
+
+    if (body.descuentoIndividualPorcentaje !== undefined && Number(body.descuentoIndividualPorcentaje) > 0) {
+      finalDescuentoIndivPct = Math.max(0, Math.min(100, Number(body.descuentoIndividualPorcentaje)));
+      finalDescuentoIndivMonto = body.descuentoIndividualMonto !== undefined
+        ? Math.max(0, Number(body.descuentoIndividualMonto))
+        : Math.round(Math.max(0, finalPrecioLista - finalPromoDescuentoMonto) * (finalDescuentoIndivPct / 100));
+    } else if (activeCliDiscount.active && body.ignoreDescuentoIndividual !== true && !body.descuentoIndividualPorcentaje) {
+      const calcDisc = applyIndividualDiscount({
+        precioLista: finalPrecioLista || finalValorTotal,
+        promoDescuentoMonto: finalPromoDescuentoMonto,
+        individualPorcentaje: activeCliDiscount.porcentaje
+      });
+      finalDescuentoIndivPct = calcDisc.descuentoIndividualPorcentaje;
+      finalDescuentoIndivMonto = calcDisc.descuentoIndividualMonto;
+      if (valorTotal === undefined || valorTotal === '' || Number(valorTotal) === calcDisc.afterPromo) {
+        finalValorTotal = calcDisc.valorTotal;
+        if (valorSeña === undefined || valorSeña === '') {
+          finalValorSeña = calcDisc.valorSeña;
+        }
+      }
+    }
+
     const targetDate = new Date(fechaStr + 'T00:00:00');
 
     // Determine notasGonzalo for the new appointment
@@ -583,6 +614,10 @@ export async function POST(request) {
         bonificacion: Number(bonificacion || 0),
         descuentoTipo: descuentoTipo || 'NINGUNO',
         descuentoValor: Number(descuentoValor || 0),
+        precioLista: finalPrecioLista,
+        promoDescuentoMonto: finalPromoDescuentoMonto,
+        descuentoIndividualPorcentaje: finalDescuentoIndivPct,
+        descuentoIndividualMonto: finalDescuentoIndivMonto,
         estado: estado || 'SEÑADO',
         señaEstado: finalSeñaEstado,
         metodoPago: body.metodoPago || 'TRANSFERENCIA',
@@ -622,6 +657,7 @@ export async function POST(request) {
     });
 
     // Actualizar saldo a favor del cliente al consumirlo como seña en este turno (D-151 / D-170 / D-191)
+    await syncIndividualDiscountConsumption(prisma, newTurno.id, newTurno.estado);
     if (finalClienteId && (saldoConsumidoEnSena > 0 || isUsingSaldoAsSena)) {
       try {
         await prisma.cliente.update({

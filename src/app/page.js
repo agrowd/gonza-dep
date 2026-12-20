@@ -212,21 +212,32 @@ export default function Home() {
       : calculations.valorTotal;
 
   const valorTotal = useMemo(() => {
-    if (!appliedCupon) return baseValorTotal;
-    if (appliedCupon.descuentoTipo === 'PORCENTAJE') {
-      return Math.max(0, Math.round(baseValorTotal * (1 - (Number(appliedCupon.descuentoValor) || 0) / 100)));
-    } else {
-      return Math.max(0, Math.round(baseValorTotal - (Number(appliedCupon.descuentoValor) || 0)));
+    let total = baseValorTotal;
+    if (appliedCupon) {
+      if (appliedCupon.descuentoTipo === 'PORCENTAJE') {
+        total = Math.max(0, Math.round(baseValorTotal * (1 - (Number(appliedCupon.descuentoValor) || 0) / 100)));
+      } else {
+        total = Math.max(0, Math.round(baseValorTotal - (Number(appliedCupon.descuentoValor) || 0)));
+      }
     }
-  }, [baseValorTotal, appliedCupon]);
+    const factor = Number(existingClient?.silentPricingFactor || 1);
+    if (!rescheduleMode && factor > 0 && factor < 1) {
+      total = Math.max(0, Math.round(total * factor));
+    }
+    return total;
+  }, [baseValorTotal, appliedCupon, existingClient?.silentPricingFactor, rescheduleMode]);
 
   const valorSeña = useMemo(() => {
+    const factor = Number(existingClient?.silentPricingFactor || 1);
+    if (!rescheduleMode && factor > 0 && factor < 1) {
+      return Math.round(valorTotal * 0.5);
+    }
     if (isRepeatingLastZones && repeatTurnoData?.valorSeña) {
       return Number(repeatTurnoData.valorSeña);
     }
     if (!appliedCupon) return calculations.valorSeña;
     return Math.round(valorTotal * 0.5);
-  }, [isRepeatingLastZones, repeatTurnoData, appliedCupon, calculations.valorSeña, valorTotal]);
+  }, [isRepeatingLastZones, repeatTurnoData, appliedCupon, calculations.valorSeña, valorTotal, existingClient?.silentPricingFactor, rescheduleMode]);
 
   const duracionMinutos = (rescheduleMode && activeTurno?.duracionMinutos)
     ? Number(activeTurno.duracionMinutos)

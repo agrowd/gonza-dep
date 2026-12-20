@@ -2839,3 +2839,8 @@
 ---
 ### Sesión 20/12/2026 — Ítem 5, Caso Dano y Plazos 48hs/24hs (`D-215`)
 - Revertido Ítem 5 en `exportar-excel/route.js`, actualizados títulos/filtros 48hs/24hs en Agenda + lectura dinámica en `ia-gonzadep`, y agregado guardrail `interceptPrematureDepositHandoff` para el caso Dano.
+
+
+---
+### Sesión 20/12/2026 (continuación) — Descuento Individual por Cliente (`D-216`)
+- Implementado módulo completo de descuento individual (1–100%, cupo de sesiones consumido en `REALIZADO`/`NO_ASISTIO`, acumulado tras promo por zonas, solo Admin, silencioso en Autogestión/mensajes, con desglose en Turno/Caja).

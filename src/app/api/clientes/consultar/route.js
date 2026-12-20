@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import prisma from '@/lib/db.js';
 import { normalizeWhatsApp } from '@/lib/whatsapp.js';
 import { emailsMatch, findClientByEmail } from '@/lib/emailNormalize.js';
+import { getActiveIndividualDiscount } from '@/lib/descuentoIndividual.js';
 
 function maskEmail(email) {
   if (!email || !email.includes('@')) return 'otro correo';
@@ -67,7 +68,10 @@ export async function GET(request) {
             whatsapp: existingPhoneClient.whatsapp,
             email: existingPhoneClient.email,
             bloqueado: existingPhoneClient.bloqueado,
-            permitirReprogramacionCorta: Boolean(existingPhoneClient.permitirReprogramacionCorta)
+            permitirReprogramacionCorta: Boolean(existingPhoneClient.permitirReprogramacionCorta),
+            silentPricingFactor: getActiveIndividualDiscount(existingPhoneClient).active
+              ? Number(((100 - getActiveIndividualDiscount(existingPhoneClient).porcentaje) / 100).toFixed(4))
+              : 1
           }
         });
       }
@@ -275,7 +279,10 @@ export async function GET(request) {
         whatsapp: client.whatsapp,
         email: client.email,
         bloqueado: false,
-        permitirReprogramacionCorta: Boolean(client.permitirReprogramacionCorta)
+        permitirReprogramacionCorta: Boolean(client.permitirReprogramacionCorta),
+        silentPricingFactor: getActiveIndividualDiscount(client).active
+          ? Number(((100 - getActiveIndividualDiscount(client).porcentaje) / 100).toFixed(4))
+          : 1
       },
       hasActiveTurno,
       activeTurno: enrichedActiveTurnos.length > 0 ? enrichedActiveTurnos[0] : null,

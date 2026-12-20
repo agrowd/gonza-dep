@@ -3817,3 +3817,9 @@ Gonzalo Siri reportó en WhatsApp (`media_1794880228474_3af04c0b.jpg`): *"Turnos
   - Agenda: actualizados textos fijos en `configuracion/page.js`, `notificaciones/page.js` y ventana `+1` día en `api/admin/notificaciones/route.js`.
   - IA (`ia-gonzadep`): `getOperationalDeadlines()` en `scheduleManager.js` + reemplazo dinámico en `contextBuilder.js`, `outputCleaner.js`, `agentGraph.js`, `whatsapp.js`, más actualización en `Conocimiento` e `IaConfig` en VPS.
 - **Caso Dano (`+54 9 11 5625-6260`)**: `interceptPrematureDepositHandoff` en `outputCleaner.js` + regla explícita en `contextBuilder.js` para ofrecer disponibilidad antes de pedir seña del 50% cuando no hay día/hora elegido.
+
+
+### 📌 20 de Diciembre (15:43 - 16:05) — `D-216`: Descuento Individual por Cliente (Solo Admin)
+- **Esquema y Helper**: `prisma/schema.prisma` + `src/lib/descuentoIndividual.js`.
+- **APIs**: `api/admin/clientes/[id]`, `api/admin/turnos`, `api/admin/turnos/[id]`, `api/clientes/consultar`, `api/reservas/crear`.
+- **UI**: Ficha de Cliente (`admin/clientes/page.js` solo `ADMIN`, con activo + historial + anular/modificar), Modal Turno/Caja (`admin/agenda/page.js` con desglose Precio de lista / Promo / Descuento individual / Total) y Autogestión (`src/app/page.js` silencioso).

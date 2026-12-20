@@ -5,6 +5,7 @@ import { normalizeWhatsApp } from '@/lib/whatsapp.js';
 import { cleanupExpiredPendingPayments } from '@/lib/cleanup.js';
 import { emailsMatch, findClientByEmail } from '@/lib/emailNormalize.js';
 import { validateRealEmail, validateClientIdentity, getClientIp, checkRateLimit } from '@/lib/autogestionSecurity.js';
+import { getActiveIndividualDiscount, applyIndividualDiscount } from '@/lib/descuentoIndividual.js';
 
 function timeToMinutes(timeStr) {
   if (!timeStr) return 0;
@@ -257,6 +258,17 @@ export async function POST(request) {
     } else if (customValorTotal !== undefined && !isNaN(Number(customValorTotal)) && Number(customValorTotal) > 0) {
       valorTotal = Number(customValorTotal);
       valorSeña = customValorSeña !== undefined ? Number(customValorSeña) : Math.round(valorTotal * 0.5);
+    } else {
+      const activeDisc = getActiveIndividualDiscount(client);
+      if (activeDisc.active) {
+        const applied = applyIndividualDiscount({
+          precioLista: valorTotal,
+          promoDescuentoMonto: 0,
+          individualPorcentaje: activeDisc.porcentaje
+        });
+        valorTotal = applied.valorTotal;
+        valorSeña = applied.valorSeña;
+      }
     }
 
     const startMinutes = timeToMinutes(horaInicio);

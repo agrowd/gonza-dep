@@ -7,6 +7,7 @@ import { sendNoShowEmail, sendCancellationEmail, sendRescheduleEmail } from '@/l
 import { canSendNotification } from '@/lib/notifications.js';
 import { getEligibleComisionGestiones } from '@/lib/comisionGestion.js';
 import { cleanOtrosTextoForSave } from '@/lib/zonasOtros.js';
+import { syncIndividualDiscountConsumption } from '@/lib/descuentoIndividual.js';
 
 // Helper to format date
 function formatDate(date) {
@@ -779,6 +780,11 @@ export async function PUT(request, { params }) {
     }
 
     // Perform database update
+    if (body.precioLista !== undefined) updateData.precioLista = Math.max(0, Number(body.precioLista || 0));
+    if (body.promoDescuentoMonto !== undefined) updateData.promoDescuentoMonto = Math.max(0, Number(body.promoDescuentoMonto || 0));
+    if (body.descuentoIndividualPorcentaje !== undefined) updateData.descuentoIndividualPorcentaje = Math.max(0, Math.min(100, Number(body.descuentoIndividualPorcentaje || 0)));
+    if (body.descuentoIndividualMonto !== undefined) updateData.descuentoIndividualMonto = Math.max(0, Number(body.descuentoIndividualMonto || 0));
+
     const updatedTurno = await prisma.turno.update({
       where: { id },
       data: updateData,
@@ -835,6 +841,9 @@ export async function PUT(request, { params }) {
         }
       }
     });
+
+    // Sync individual discount session quota if estado entered or left REALIZADO / NO_ASISTIO (D-216)
+    await syncIndividualDiscountConsumption(prisma, id, updatedTurno.estado);
 
     let syncedNextTurnosCount = 0;
     let syncedNextTurnosDates = [];

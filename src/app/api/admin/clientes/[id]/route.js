@@ -3,6 +3,7 @@ import { cookies } from 'next/headers';
 import { verifySessionToken, setSessionCookie } from '@/lib/auth.js';
 import prisma from '@/lib/db.js';
 import { normalizeWhatsApp } from '@/lib/whatsapp.js';
+import { appendDiscountHistory } from '@/lib/descuentoIndividual.js';
 
 // GET: Fetch client profile details, turn history, and logs
 export async function GET(request, { params }) {
@@ -33,6 +34,15 @@ export async function GET(request, { params }) {
 
     if (!client) {
       return NextResponse.json({ error: 'Cliente no encontrado' }, { status: 404 });
+    }
+
+    if (session.rol !== 'ADMIN') {
+      client.descuentoIndividualPorcentaje = 0;
+      client.descuentoIndividualSesionesTotal = 0;
+      client.descuentoIndividualSesionesUsadas = 0;
+      client.descuentoIndividualHistorial = null;
+      client.descuentoIndividualUpdatedAt = null;
+      client.descuentoIndividualUpdatedBy = null;
     }
 
     return NextResponse.json(client);
@@ -79,7 +89,10 @@ export async function PUT(request, { params }) {
       notifCancelacion,
       notifReprogramacion,
       notifMantenimiento,
-      notifCumpleanos
+      notifCumpleanos,
+      descuentoIndividualPorcentaje,
+      descuentoIndividualSesionesTotal,
+      descuentoIndividualAnular
     } = body;
 
     const cleanDni = dni !== undefined ? (dni ? String(dni).replace(/\D/g, '').trim() : null) : undefined;
@@ -200,6 +213,65 @@ export async function PUT(request, { params }) {
     if (notifReprogramacion !== undefined) updateData.notifReprogramacion = Boolean(notifReprogramacion);
     if (notifMantenimiento !== undefined) updateData.notifMantenimiento = Boolean(notifMantenimiento);
     if (notifCumpleanos !== undefined) updateData.notifCumpleanos = Boolean(notifCumpleanos);
+
+    if (descuentoIndividualPorcentaje !== undefined || descuentoIndividualSesionesTotal !== undefined || descuentoIndividualAnular === true) {
+      if (session.rol !== 'ADMIN') {
+        return NextResponse.json({ error: 'Solo el administrador puede crear, modificar o quitar el descuento individual.' }, { status: 403 });
+      }
+      const currentCliDisc = await prisma.cliente.findUnique({
+        where: { id },
+        select: {
+          descuentoIndividualPorcentaje: true,
+          descuentoIndividualSesionesTotal: true,
+          descuentoIndividualSesionesUsadas: true,
+          descuentoIndividualHistorial: true
+        }
+      });
+      const prevPct = Number(currentCliDisc?.descuentoIndividualPorcentaje || 0);
+      const prevTotal = Number(currentCliDisc?.descuentoIndividualSesionesTotal || 0);
+      const prevUsadas = Number(currentCliDisc?.descuentoIndividualSesionesUsadas || 0);
+      const adminName = session.nombre || session.usuario || 'Administrador';
+
+      if (descuentoIndividualAnular === true) {
+        updateData.descuentoIndividualPorcentaje = 0;
+        updateData.descuentoIndividualSesionesTotal = 0;
+        updateData.descuentoIndividualSesionesUsadas = 0;
+        updateData.descuentoIndividualUpdatedAt = new Date();
+        updateData.descuentoIndividualUpdatedBy = adminName;
+        updateData.descuentoIndividualHistorial = appendDiscountHistory(currentCliDisc?.descuentoIndividualHistorial, {
+          accion: 'ANULADO',
+          porcentaje: prevPct,
+          sesionesTotal: prevTotal,
+          sesionesUsadas: prevUsadas,
+          usuarioId: session.id,
+          usuarioNombre: adminName
+        });
+      } else {
+        const pct = Math.round(Number(descuentoIndividualPorcentaje));
+        const total = Math.round(Number(descuentoIndividualSesionesTotal));
+        if (Number.isNaN(pct) || pct < 1 || pct > 100) {
+          return NextResponse.json({ error: 'El porcentaje de descuento individual debe estar entre 1% y 100%.' }, { status: 400 });
+        }
+        if (Number.isNaN(total) || total < 1) {
+          return NextResponse.json({ error: 'La cantidad de sesiones debe ser al menos 1.' }, { status: 400 });
+        }
+        const wasActive = prevPct > 0 && prevTotal > 0 && prevUsadas < prevTotal;
+        const nextUsadas = wasActive ? Math.min(prevUsadas, total) : 0;
+        updateData.descuentoIndividualPorcentaje = pct;
+        updateData.descuentoIndividualSesionesTotal = total;
+        updateData.descuentoIndividualSesionesUsadas = nextUsadas;
+        updateData.descuentoIndividualUpdatedAt = new Date();
+        updateData.descuentoIndividualUpdatedBy = adminName;
+        updateData.descuentoIndividualHistorial = appendDiscountHistory(currentCliDisc?.descuentoIndividualHistorial, {
+          accion: wasActive ? 'MODIFICADO' : 'CREADO',
+          porcentaje: pct,
+          sesionesTotal: total,
+          sesionesUsadas: nextUsadas,
+          usuarioId: session.id,
+          usuarioNombre: adminName
+        });
+      }
+    }
 
     const updated = await prisma.cliente.update({
       where: { id },

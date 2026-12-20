@@ -65,6 +65,9 @@ function ClientesPageContent() {
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [activeTab, setActiveTab] = useState('history');
   const [currentUserRole, setCurrentUserRole] = useState(null);
+  const [indivDiscountPct, setIndivDiscountPct] = useState('');
+  const [indivDiscountSesiones, setIndivDiscountSesiones] = useState('1');
+  const [savingIndivDiscount, setSavingIndivDiscount] = useState(false);
   const [operadores, setOperadores] = useState([]);
   const [selectedOperadorId, setSelectedOperadorId] = useState('ALL');
 
@@ -808,6 +811,54 @@ function ClientesPageContent() {
       notifMantenimiento: data.notifMantenimiento !== false
     };
   }, []);
+
+  // Sync individual discount form when selectedClient changes
+  useEffect(() => {
+    if (!selectedClient) return;
+    const pct = Number(selectedClient.descuentoIndividualPorcentaje || 0);
+    const total = Number(selectedClient.descuentoIndividualSesionesTotal || 0);
+    const usadas = Number(selectedClient.descuentoIndividualSesionesUsadas || 0);
+    if (pct > 0 && total > 0 && usadas < total) {
+      setIndivDiscountPct(String(pct));
+      setIndivDiscountSesiones(String(total));
+    } else {
+      setIndivDiscountPct('');
+      setIndivDiscountSesiones('1');
+    }
+  }, [selectedClient?.id, selectedClient?.descuentoIndividualPorcentaje, selectedClient?.descuentoIndividualSesionesTotal, selectedClient?.descuentoIndividualSesionesUsadas]);
+
+  const handleSaveIndividualDiscount = async (anular = false) => {
+    if (!selectedClient?.id || currentUserRole !== 'ADMIN') return;
+    setSavingIndivDiscount(true);
+    try {
+      const payload = anular
+        ? { descuentoIndividualAnular: true }
+        : {
+            descuentoIndividualPorcentaje: Number(indivDiscountPct),
+            descuentoIndividualSesionesTotal: Number(indivDiscountSesiones)
+          };
+      const res = await fetch(`/api/admin/clientes/${selectedClient.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data.error || 'No se pudo actualizar el descuento individual.');
+        return;
+      }
+      loadClientData(selectedClient.id);
+      if (typeof showToastMsg === 'function') {
+        showToastMsg(anular ? 'Descuento individual anulado' : 'Descuento individual guardado');
+      }
+    } catch (err) {
+      console.error('Error updating individual discount:', err);
+      alert('Error de conexión al guardar el descuento individual.');
+    } finally {
+      setSavingIndivDiscount(false);
+    }
+  };
 
   // Fetch individual profile details
   const loadClientData = (clientId) => {
@@ -2761,6 +2812,112 @@ function ClientesPageContent() {
                     </div>
                   </div>
                 </div>
+
+                {currentUserRole === 'ADMIN' && (() => {
+                  const activePct = Number(selectedClient?.descuentoIndividualPorcentaje || 0);
+                  const activeTotal = Number(selectedClient?.descuentoIndividualSesionesTotal || 0);
+                  const activeUsadas = Number(selectedClient?.descuentoIndividualSesionesUsadas || 0);
+                  const activeRestantes = Math.max(0, activeTotal - activeUsadas);
+                  const hasActiveDisc = activePct > 0 && activeTotal > 0 && activeRestantes > 0;
+                  let discHistory = [];
+                  try {
+                    discHistory = selectedClient?.descuentoIndividualHistorial
+                      ? JSON.parse(selectedClient.descuentoIndividualHistorial)
+                      : [];
+                    if (!Array.isArray(discHistory)) discHistory = [];
+                  } catch { discHistory = []; }
+
+                  return (
+                    <div className={styles.cardSection} style={{ borderColor: hasActiveDisc ? 'rgba(212, 165, 77, 0.55)' : undefined }}>
+                      <h3 className={styles.cardSectionTitle}>🏷️ Descuento Individual por Cliente (Solo Administrador)</h3>
+                      <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: '0.75rem', lineHeight: 1.4 }}>
+                        Se aplica en silencio sobre el total de la sesión (luego de la promo por zonas) y descuenta 1 sesión en cada turno Realizado o Ausente. El cliente no ve este descuento.
+                      </p>
+
+                      {hasActiveDisc ? (
+                        <div style={{ padding: '0.65rem 0.85rem', borderRadius: '8px', backgroundColor: 'rgba(212, 165, 77, 0.14)', border: '1px solid rgba(212, 165, 77, 0.45)', marginBottom: '0.85rem', fontSize: '0.86rem' }}>
+                          <div style={{ fontWeight: 800, color: '#92400e' }}>
+                            ✅ Descuento activo: {activePct}% OFF
+                          </div>
+                          <div style={{ color: 'var(--text-primary)', marginTop: '0.2rem', fontWeight: 600 }}>
+                            Cupo: {activeRestantes} {activeRestantes === 1 ? 'sesión restante' : 'sesiones restantes'} de {activeTotal} (usadas: {activeUsadas})
+                          </div>
+                        </div>
+                      ) : (
+                        <div style={{ padding: '0.5rem 0.75rem', borderRadius: '8px', backgroundColor: 'rgba(148, 163, 184, 0.12)', marginBottom: '0.85rem', fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+                          Sin descuento individual activo.
+                        </div>
+                      )}
+
+                      <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: '0.75rem' }}>
+                        <div className={styles.inputGroup} style={{ flex: '1 1 120px', marginBottom: 0 }}>
+                          <label className={styles.inputLabel}>Porcentaje (1–100%)</label>
+                          <input
+                            type="number"
+                            min="1"
+                            max="100"
+                            placeholder="Ej: 20"
+                            value={indivDiscountPct}
+                            onChange={(e) => setIndivDiscountPct(e.target.value)}
+                            className={styles.input}
+                          />
+                        </div>
+                        <div className={styles.inputGroup} style={{ flex: '1 1 120px', marginBottom: 0 }}>
+                          <label className={styles.inputLabel}>Cantidad de sesiones</label>
+                          <input
+                            type="number"
+                            min="1"
+                            max="999"
+                            placeholder="Ej: 3"
+                            value={indivDiscountSesiones}
+                            onChange={(e) => setIndivDiscountSesiones(e.target.value)}
+                            className={styles.input}
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          disabled={savingIndivDiscount || !indivDiscountPct || !indivDiscountSesiones}
+                          onClick={() => handleSaveIndividualDiscount(false)}
+                          className="btn btn-primary"
+                          style={{ padding: '0.55rem 0.9rem', fontSize: '0.84rem' }}
+                        >
+                          {savingIndivDiscount ? 'Guardando...' : (hasActiveDisc ? 'Actualizar Descuento' : 'Aplicar Descuento')}
+                        </button>
+                        {hasActiveDisc && (
+                          <button
+                            type="button"
+                            disabled={savingIndivDiscount}
+                            onClick={() => handleSaveIndividualDiscount(true)}
+                            className="btn"
+                            style={{ padding: '0.55rem 0.85rem', fontSize: '0.84rem', backgroundColor: '#fee2e2', color: '#b91c1c', border: '1px solid #fca5a5' }}
+                          >
+                            Anular Descuento
+                          </button>
+                        )}
+                      </div>
+
+                      {discHistory.length > 0 && (
+                        <div style={{ marginTop: '0.65rem', borderTop: '1px dashed var(--border-color)', paddingTop: '0.6rem' }}>
+                          <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '0.35rem' }}>
+                            Historial de descuentos individuales:
+                          </div>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem', maxHeight: '140px', overflowY: 'auto' }}>
+                            {discHistory.map((h, idx) => (
+                              <div key={h.id || idx} style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', display: 'flex', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
+                                <span>
+                                  <strong>{h.accion}</strong>: {h.porcentaje}% ({h.sesionesTotal} ses.) — por <strong>{h.usuarioNombre || 'Admin'}</strong>
+                                </span>
+                                <span>
+                                  {h.fechaIso ? new Date(h.fechaIso).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 <div className={styles.cardSection}>
                   <h3 className={styles.cardSectionTitle}>Anotaciones de Ficha Digital</h3>
