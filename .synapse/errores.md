@@ -876,3 +876,9 @@ Next.js 16.2.9 con Turbopack intenta descargar y procesar binarios tipográficos
 2. `executeCloseProfile()` en `clientes/page.js` ejecutaba `setIsProfileOpen(false)` antes de redirigir (mostrando el listado de Clientes) y dependía únicamente de query params sin respaldo en `sessionStorage` ante recargas o navegaciones intermedias.
 **Solución:** Implementada suma `calculatedAutoSeña + saldoAFavor` (sin pisar `manualSeñaOverride`) para excedentes no cancelados, helper compartido `src/lib/senaCalculations.js` (`getFreshSenaCashAmount`) para contar exactamente la diferencia fresca en Neto/Estadísticas, y respaldo `clientes_return_agenda` + redirección directa en `executeCloseProfile()` sin desmontaje previo (`D-211`).
 **Estado:** ✅ FIXED
+
+## ERR-85: `ReferenceError: coreDetails is not defined` al crear próximo turno / alta manual (`POST /api/admin/turnos`) (21/12/2026)
+**Síntoma:** Al agendar próximo turno o alta manual, el servidor devolvía `500 Error interno` y en PM2 figuraba `ReferenceError: coreDetails is not defined`.
+**Root Cause:** En `D-216` (`src/app/api/admin/turnos/route.js` línea 471), `coreDetails?.valorTotal` se referenció fuera del bloque `else` donde `const coreDetails` estaba declarado.
+**Solución:** Reemplazado por `Math.max(0, Number(finalValorTotal || 0))`, ya que `finalValorTotal` siempre está calculado en ambas ramas.
+**Estado:** ✅ FIXED

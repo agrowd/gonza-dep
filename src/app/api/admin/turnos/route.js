@@ -468,7 +468,7 @@ export async function POST(request) {
     const activeCliDiscount = getActiveIndividualDiscount(clientRecord);
     let finalPrecioLista = body.precioLista !== undefined && body.precioLista !== ''
       ? Math.max(0, Number(body.precioLista))
-      : Math.max(0, Number(coreDetails?.valorTotal || finalValorTotal || 0));
+      : Math.max(0, Number(finalValorTotal || 0));
     let finalPromoDescuentoMonto = Math.max(0, Number(body.promoDescuentoMonto || 0));
     let finalDescuentoIndivPct = 0;
     let finalDescuentoIndivMonto = 0;
