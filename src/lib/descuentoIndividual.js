@@ -118,15 +118,17 @@ export async function syncIndividualDiscountConsumption(db, turnoId, newEstado) 
     (Number(cliente.descuentoIndividualPorcentaje || 0) > 0 && total > 0 && usadas < total);
 
   if (shouldConsume && !turno.descuentoIndividualConsumido && hasActiveOrApplied) {
-    const nextUsadas = total > 0 ? Math.min(total, usadas + 1) : usadas + 1;
-    await db.turno.update({
-      where: { id: turno.id },
-      data: { descuentoIndividualConsumido: true }
-    });
-    await db.cliente.update({
-      where: { id: cliente.id },
-      data: { descuentoIndividualSesionesUsadas: nextUsadas }
-    });
+    if (total > 0) {
+      const nextUsadas = Math.min(total, usadas + 1);
+      await db.turno.update({
+        where: { id: turno.id },
+        data: { descuentoIndividualConsumido: true }
+      });
+      await db.cliente.update({
+        where: { id: cliente.id },
+        data: { descuentoIndividualSesionesUsadas: nextUsadas }
+      });
+    }
   } else if (!shouldConsume && turno.descuentoIndividualConsumido) {
     const nextUsadas = Math.max(0, usadas - 1);
     await db.turno.update({

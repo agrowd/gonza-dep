@@ -780,6 +780,39 @@ export async function PUT(request, { params }) {
     }
 
     // Perform database update
+    if (body.applySingleTurnDiscountPct !== undefined || body.removeSingleTurnDiscount === true) {
+      if (session.rol !== 'ADMIN') {
+        return NextResponse.json({ error: 'Solo el administrador puede aplicar o quitar descuentos individuales.' }, { status: 403 });
+      }
+      const baseLista = Number(oldTurn.precioLista || 0) > 0
+        ? Number(oldTurn.precioLista)
+        : (Number(oldTurn.valorTotal || 0) + Number(oldTurn.descuentoIndividualMonto || 0) + Number(oldTurn.promoDescuentoMonto || 0));
+      const promoMonto = Math.max(0, Number(oldTurn.promoDescuentoMonto || 0));
+      const afterPromo = Math.max(0, baseLista - promoMonto);
+
+      if (body.removeSingleTurnDiscount === true) {
+        updateData.precioLista = baseLista;
+        updateData.promoDescuentoMonto = promoMonto;
+        updateData.descuentoIndividualPorcentaje = 0;
+        updateData.descuentoIndividualMonto = 0;
+        updateData.valorTotal = afterPromo;
+        updateData.saldoPendiente = Math.max(0, afterPromo - Number(oldTurn.valorSeña || 0));
+      } else {
+        const pct = Math.round(Number(body.applySingleTurnDiscountPct));
+        if (Number.isNaN(pct) || pct < 1 || pct > 100) {
+          return NextResponse.json({ error: 'El porcentaje de descuento debe estar entre 1% y 100%.' }, { status: 400 });
+        }
+        const discMonto = Math.round(afterPromo * (pct / 100));
+        const newTotal = Math.max(0, afterPromo - discMonto);
+        updateData.precioLista = baseLista;
+        updateData.promoDescuentoMonto = promoMonto;
+        updateData.descuentoIndividualPorcentaje = pct;
+        updateData.descuentoIndividualMonto = discMonto;
+        updateData.valorTotal = newTotal;
+        updateData.saldoPendiente = Math.max(0, newTotal - Number(oldTurn.valorSeña || 0));
+      }
+    }
+
     if (body.precioLista !== undefined) updateData.precioLista = Math.max(0, Number(body.precioLista || 0));
     if (body.promoDescuentoMonto !== undefined) updateData.promoDescuentoMonto = Math.max(0, Number(body.promoDescuentoMonto || 0));
     if (body.descuentoIndividualPorcentaje !== undefined) updateData.descuentoIndividualPorcentaje = Math.max(0, Math.min(100, Number(body.descuentoIndividualPorcentaje || 0)));

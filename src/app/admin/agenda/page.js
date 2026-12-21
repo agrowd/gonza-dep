@@ -290,6 +290,8 @@ export default function AgendaPage() {
   const [cuponCodeInput, setCuponCodeInput] = useState('');
   const [editCuponCodeInput, setEditCuponCodeInput] = useState('');
   const [currentUserRole, setCurrentUserRole] = useState(null);
+  const [singleTurnDiscountPct, setSingleTurnDiscountPct] = useState('');
+  const [savingSingleTurnDiscount, setSavingSingleTurnDiscount] = useState(false);
   const [currentUserId, setCurrentUserId] = useState(null);
   const [operadores, setOperadores] = useState([]);
   const [boxes, setBoxes] = useState([]);
@@ -7227,6 +7229,97 @@ export default function AgendaPage() {
                                 </div>
                               </>
                             )}
+                            {currentUserRole === 'ADMIN' && (
+                              <div style={{ gridColumn: '1 / -1', backgroundColor: 'rgba(212, 165, 77, 0.08)', border: '1px solid rgba(212, 165, 77, 0.35)', borderRadius: '8px', padding: '0.55rem 0.7rem', marginTop: '0.15rem', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                                <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#92400e', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+                                  <span>🏷️ Descuento puntual en este turno (Solo Admin)</span>
+                                  {Number(selectedTurno.descuentoIndividualPorcentaje || 0) > 0 && (
+                                    <span style={{ fontWeight: 800 }}>{Number(selectedTurno.descuentoIndividualPorcentaje)}% OFF</span>
+                                  )}
+                                </div>
+                                <div style={{ display: 'flex', gap: '0.45rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                                  <input
+                                    type="number"
+                                    min="1"
+                                    max="100"
+                                    placeholder="% (1-100)"
+                                    value={singleTurnDiscountPct !== '' ? singleTurnDiscountPct : (Number(selectedTurno.descuentoIndividualPorcentaje || 0) > 0 ? String(selectedTurno.descuentoIndividualPorcentaje) : '')}
+                                    onChange={(e) => setSingleTurnDiscountPct(e.target.value)}
+                                    style={{ width: '88px', padding: '0.32rem 0.45rem', borderRadius: '6px', border: '1px solid #d1d5db', fontSize: '0.82rem', fontWeight: 600 }}
+                                  />
+                                  <button
+                                    type="button"
+                                    disabled={savingSingleTurnDiscount}
+                                    onClick={async () => {
+                                      const pctVal = Number(singleTurnDiscountPct !== '' ? singleTurnDiscountPct : selectedTurno.descuentoIndividualPorcentaje);
+                                      if (!pctVal || pctVal < 1 || pctVal > 100) {
+                                        showToast('Ingresá un porcentaje entre 1% y 100%', 'error');
+                                        return;
+                                      }
+                                      setSavingSingleTurnDiscount(true);
+                                      try {
+                                        const res = await fetch(`/api/admin/turnos/${selectedTurno.id}`, {
+                                          method: 'PUT',
+                                          headers: { 'Content-Type': 'application/json' },
+                                          credentials: 'include',
+                                          body: JSON.stringify({ applySingleTurnDiscountPct: pctVal })
+                                        });
+                                        const data = await res.json();
+                                        if (!res.ok) {
+                                          showToast(data.error || 'Error aplicando descuento', 'error');
+                                        } else {
+                                          setSelectedTurno(prev => ({ ...prev, ...data }));
+                                          setSingleTurnDiscountPct('');
+                                          fetchTurnos();
+                                          showToast(`Descuento del ${pctVal}% aplicado solo a este turno`);
+                                        }
+                                      } catch {
+                                        showToast('Error de conexión', 'error');
+                                      } finally {
+                                        setSavingSingleTurnDiscount(false);
+                                      }
+                                    }}
+                                    style={{ padding: '0.34rem 0.65rem', borderRadius: '6px', border: 'none', backgroundColor: '#92400e', color: '#fff', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer' }}
+                                  >
+                                    {savingSingleTurnDiscount ? '...' : 'Aplicar'}
+                                  </button>
+                                  {Number(selectedTurno.descuentoIndividualPorcentaje || 0) > 0 && (
+                                    <button
+                                      type="button"
+                                      disabled={savingSingleTurnDiscount}
+                                      onClick={async () => {
+                                        setSavingSingleTurnDiscount(true);
+                                        try {
+                                          const res = await fetch(`/api/admin/turnos/${selectedTurno.id}`, {
+                                            method: 'PUT',
+                                            headers: { 'Content-Type': 'application/json' },
+                                            credentials: 'include',
+                                            body: JSON.stringify({ removeSingleTurnDiscount: true })
+                                          });
+                                          const data = await res.json();
+                                          if (!res.ok) {
+                                            showToast(data.error || 'Error quitando descuento', 'error');
+                                          } else {
+                                            setSelectedTurno(prev => ({ ...prev, ...data }));
+                                            setSingleTurnDiscountPct('');
+                                            fetchTurnos();
+                                            showToast('Descuento quitado de este turno');
+                                          }
+                                        } catch {
+                                          showToast('Error de conexión', 'error');
+                                        } finally {
+                                          setSavingSingleTurnDiscount(false);
+                                        }
+                                      }}
+                                      style={{ padding: '0.34rem 0.6rem', borderRadius: '6px', border: '1px solid #fca5a5', backgroundColor: '#fee2e2', color: '#b91c1c', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer' }}
+                                    >
+                                      Quitar
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            )}
+
                             <div style={{ gridColumn: '1 / -1', marginTop: '0.2rem', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
                               <div className={styles.detailRowBetween}>
                                 <span className={styles.detailLabel} style={{ margin: 0, textAlign: 'left', flex: '1 1 auto', minWidth: 0, wordBreak: 'break-word', fontSize: '0.8rem', fontWeight: 600 }}>
