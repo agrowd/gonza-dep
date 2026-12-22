@@ -882,3 +882,9 @@ Next.js 16.2.9 con Turbopack intenta descargar y procesar binarios tipográficos
 **Root Cause:** En `D-216` (`src/app/api/admin/turnos/route.js` línea 471), `coreDetails?.valorTotal` se referenció fuera del bloque `else` donde `const coreDetails` estaba declarado.
 **Solución:** Reemplazado por `Math.max(0, Number(finalValorTotal || 0))`, ya que `finalValorTotal` siempre está calculado en ambas ramas.
 **Estado:** ✅ FIXED
+
+## ERR-86: `Siguiente Turno` heredaba `TRANSFERENCIA` tras cambiar a `EFECTIVO` y guardar desde el modal (22/12/2026)
+**Síntoma:** Al cambiar el método de pago de un turno a `EFECTIVO` y pulsar **Siguiente Turno** (guardando desde el aviso de cambios sin guardar), el nuevo turno seguía precargándose como `TRANSFERENCIA`.
+**Root Cause:** `handleScheduleNextTurn` pasaba el objeto `turno` (closure anterior al `setSelectedTurno`) a `executeScheduleNextTurn`, por lo que `turno.metodoPago` seguía valiendo `'TRANSFERENCIA'`.
+**Solución:** Pasar `didSave ? (tempMetodoPago || turno.metodoPago) : turno.metodoPago` como tercer argumento `useSavedMetodoPago` a `executeScheduleNextTurn` en `src/app/admin/agenda/page.js`.
+**Estado:** ✅ FIXED

@@ -3447,7 +3447,7 @@ export default function AgendaPage() {
   const [pendingNextScheduleData, setPendingNextScheduleData] = useState(null);
 
   // Schedule next turno: redirect to Alta de Turno highlighting recommended week based on frequency (guarded against unsaved changes - D-199)
-  const executeScheduleNextTurn = (turno, useSavedFreq = null) => {
+  const executeScheduleNextTurn = (turno, useSavedFreq = null, useSavedMetodoPago = null) => {
     if (!turno || !turno.cliente) return;
 
     const fechaStr = typeof turno.fecha === 'string' ? turno.fecha.split('T')[0] : toYYYYMMDD(turno.fecha);
@@ -3489,7 +3489,7 @@ export default function AgendaPage() {
       descuentoTipo: prevDescuentoTipo,
       descuentoValor: prevDescuentoValor,
       seña: prevSeña,
-      metodoPago: turno.metodoPago || 'TRANSFERENCIA'
+      metodoPago: useSavedMetodoPago || turno.metodoPago || 'TRANSFERENCIA'
     });
 
     safeUnlockBodyScroll();
@@ -3500,7 +3500,11 @@ export default function AgendaPage() {
     if (!turno || !turno.cliente) return;
     requestWithUnsavedGuard({
       actionVerb: 'agendar el siguiente turno',
-      onProceed: ({ didSave }) => executeScheduleNextTurn(turno, didSave ? tempClientFrecuencia : turno.cliente?.frecuencia)
+      onProceed: ({ didSave }) => executeScheduleNextTurn(
+        turno,
+        didSave ? tempClientFrecuencia : turno.cliente?.frecuencia,
+        didSave ? (tempMetodoPago || turno.metodoPago) : turno.metodoPago
+      )
     });
   };
 
