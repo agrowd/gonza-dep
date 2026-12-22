@@ -888,3 +888,9 @@ Next.js 16.2.9 con Turbopack intenta descargar y procesar binarios tipográficos
 **Root Cause:** `handleScheduleNextTurn` pasaba el objeto `turno` (closure anterior al `setSelectedTurno`) a `executeScheduleNextTurn`, por lo que `turno.metodoPago` seguía valiendo `'TRANSFERENCIA'`.
 **Solución:** Pasar `didSave ? (tempMetodoPago || turno.metodoPago) : turno.metodoPago` como tercer argumento `useSavedMetodoPago` a `executeScheduleNextTurn` en `src/app/admin/agenda/page.js`.
 **Estado:** ✅ FIXED
+
+## ERR-87: `ReferenceError: session is not defined` en descuento puntual + fila `Bajas: va a avisar` faltante en Estadísticas + contraste título Observaciones (22/12/2026)
+**Síntoma:** 1) Aplicar descuento puntual en un turno tiraba `500 Error interno`; 2) En Estadísticas → Consolidado Mensual, `Total bajas` (`27`) no coincidía con la suma visible (`1 + 11 + 4 = 16`); 3) Título `Observaciones Generales del Cliente` poco visible.
+**Root Cause:** 1) `PUT /api/admin/turnos/[id]` usaba `session.rol` en lugar de `sessionUser.rol`; 2) `estadisticas/page.js` omitía renderizar `resumen.bajasVaAAvisar` (`11`) que sí sumaba en `totalBajas`; 3) faltaba color de contraste en `detailLabel`.
+**Solución:** 1) `sessionUser.rol` en `turnos/[id]/route.js`; 2) fila `Bajas: va a avisar (sin siguiente turno)` agregada en `estadisticas/page.js`; 3) título en `#15803d` bold en `agenda/page.js`.
+**Estado:** ✅ FIXED

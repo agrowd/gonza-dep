@@ -8374,8 +8374,8 @@ export default function AgendaPage() {
                   {currentUserRole !== 'OPERADOR' && (
                     <div className={styles.detailItem} style={{ gridColumn: '1 / -1' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.25rem', gap: '0.4rem', width: '100%' }}>
-                        <span className={styles.detailLabel} style={{ flex: '1 1 auto', minWidth: 0, wordBreak: 'break-word' }}>
-                          Observaciones Generales del Cliente
+                        <span className={styles.detailLabel} style={{ flex: '1 1 auto', minWidth: 0, wordBreak: 'break-word', color: '#15803d', fontWeight: 800 }}>
+                          📝 Observaciones Generales del Cliente
                         </span>
                         <button
                           type="button"

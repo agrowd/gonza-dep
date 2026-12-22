@@ -781,7 +781,7 @@ export async function PUT(request, { params }) {
 
     // Perform database update
     if (body.applySingleTurnDiscountPct !== undefined || body.removeSingleTurnDiscount === true) {
-      if (session.rol !== 'ADMIN') {
+      if (sessionUser.rol !== 'ADMIN') {
         return NextResponse.json({ error: 'Solo el administrador puede aplicar o quitar descuentos individuales.' }, { status: 403 });
       }
       const baseLista = Number(oldTurn.precioLista || 0) > 0

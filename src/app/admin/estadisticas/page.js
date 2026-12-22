@@ -1420,6 +1420,10 @@ export default function EstadisticasPage() {
                   <td style={{ padding: '0.55rem 0.9rem', color: '#1e293b' }}>Bajas: no vinieron (ausentes)</td>
                   <td style={{ padding: '0.55rem 0.9rem', textAlign: 'right', fontWeight: 700, color: '#dc2626' }}>{resumen.bajasNoVinieron}</td>
                 </tr>
+                <tr style={{ borderBottom: '1px solid #e2e8f0', backgroundColor: '#fcfdfd' }}>
+                  <td style={{ padding: '0.55rem 0.9rem', color: '#1e293b' }}>Bajas: va a avisar (sin siguiente turno)</td>
+                  <td style={{ padding: '0.55rem 0.9rem', textAlign: 'right', fontWeight: 700, color: '#d97706' }}>{resumen.bajasVaAAvisar || 0}</td>
+                </tr>
                 <tr style={{ borderBottom: '1px solid #cbd5e1', backgroundColor: '#fff1f2' }}>
                   <td style={{ padding: '0.55rem 0.9rem', color: '#991b1b', fontWeight: 700 }}>Total bajas</td>
                   <td style={{ padding: '0.55rem 0.9rem', textAlign: 'right', fontWeight: 800, color: '#991b1b' }}>{resumen.totalBajas}</td>
