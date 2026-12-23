@@ -7275,7 +7275,7 @@ export default function AgendaPage() {
                                         } else {
                                           setSelectedTurno(prev => ({ ...prev, ...data }));
                                           setSingleTurnDiscountPct('');
-                                          fetchTurnos();
+                                          fetchAppointments();
                                           showToast(`Descuento del ${pctVal}% aplicado solo a este turno`);
                                         }
                                       } catch {
@@ -7307,7 +7307,7 @@ export default function AgendaPage() {
                                           } else {
                                             setSelectedTurno(prev => ({ ...prev, ...data }));
                                             setSingleTurnDiscountPct('');
-                                            fetchTurnos();
+                                            fetchAppointments();
                                             showToast('Descuento quitado de este turno');
                                           }
                                         } catch {
