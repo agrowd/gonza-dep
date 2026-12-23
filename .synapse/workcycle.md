@@ -3824,3 +3824,8 @@ Gonzalo Siri reportó en WhatsApp (`media_1794880228474_3af04c0b.jpg`): *"Turnos
 - **APIs**: `api/admin/clientes/[id]`, `api/admin/turnos`, `api/admin/turnos/[id]`, `api/clientes/consultar`, `api/reservas/crear`.
 - **UI**: Ficha de Cliente (`admin/clientes/page.js` solo `ADMIN`, con activo + historial + anular/modificar), Modal Turno/Caja (`admin/agenda/page.js` con desglose Precio de lista / Promo / Descuento individual / Total) y Autogestión (`src/app/page.js` silencioso).
 - **Extensión `D-216` (pedido de Gonzalo en vivo)**: agregado control `🏷️ Descuento puntual en este turno (Solo Admin)` dentro del modal de detalle de turno en `admin/agenda/page.js` y `PUT /api/admin/turnos/[id]` (`applySingleTurnDiscountPct` / `removeSingleTurnDiscount`) para aplicar/quitar descuento % solo en el turno del día sin afectar sesiones futuras.
+
+
+### 📌 23 de Diciembre (17:40 - 17:50) — `D-217`: Filtrar Servicios Deshabilitados (`MASAJES`/`FACIALES`) en `ia-gonzadep`
+- **Causa**: `contextBuilder.js` cargaba todas las zonas sin chequear `Servicio.activo && Servicio.habilitadoAutogestion`.
+- **Fix**: `prisma.$queryRaw` en `ia-gonzadep/src/lib/contextBuilder.js` filtrando únicamente servicios activos y habilitados para Autogestión/IA.
