@@ -894,3 +894,9 @@ Next.js 16.2.9 con Turbopack intenta descargar y procesar binarios tipográficos
 **Root Cause:** 1) `PUT /api/admin/turnos/[id]` usaba `session.rol` en lugar de `sessionUser.rol`; 2) `estadisticas/page.js` omitía renderizar `resumen.bajasVaAAvisar` (`11`) que sí sumaba en `totalBajas`; 3) faltaba color de contraste en `detailLabel`.
 **Solución:** 1) `sessionUser.rol` en `turnos/[id]/route.js`; 2) fila `Bajas: va a avisar (sin siguiente turno)` agregada en `estadisticas/page.js`; 3) título en `#15803d` bold en `agenda/page.js`.
 **Estado:** ✅ FIXED
+
+## ERR-88: `getUpdatedTurnoPrices` pisaba `valorTotal` con descuento individual al catálogo (22/12/2026)
+**Síntoma:** Al aplicar descuento puntual (ej. `100%` sobre `\$92.000`), la ficha mostraba `Descuento individual (100%): -\$92.000` pero arriba `VALOR TOTAL (A COBRAR)` y `Total final` seguían mostrando `\$92.000`.
+**Root Cause:** `getUpdatedTurnoPrices(turno)` en `src/app/admin/agenda/page.js` solo preservaba `turno.valorTotal` para estados históricos (`REALIZADO`/`CANCELADO`/`NO_ASISTIO`), recalculando desde el catálogo de zonas para turnos `SEÑADO` e ignorando `descuentoIndividualMonto`.
+**Solución:** Preservar `Number(turno.valorTotal || 0)` y `valorOriginal = precioLista` también cuando `descuentoIndividualPorcentaje > 0` o `descuentoIndividualMonto > 0`.
+**Estado:** ✅ FIXED

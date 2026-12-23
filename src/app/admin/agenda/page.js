@@ -1077,11 +1077,12 @@ export default function AgendaPage() {
     
     const storedBase = Number(turno.valorTotal || 0) + Number(turno.bonificacion || 0);
 
-    // If historical (REALIZADO, CANCELADO, NO_ASISTIO), preserve exact historical database record
+    // If historical (REALIZADO, CANCELADO, NO_ASISTIO) or has an explicit individual discount, preserve exact stored price
     const isHistorical = turno.estado === 'REALIZADO' || turno.estado === 'CANCELADO' || turno.estado === 'NO_ASISTIO';
-    if (isHistorical) {
+    const hasIndividualDiscount = Number(turno.descuentoIndividualPorcentaje || 0) > 0 || Number(turno.descuentoIndividualMonto || 0) > 0;
+    if (isHistorical || hasIndividualDiscount) {
       return {
-        valorOriginal: storedBase,
+        valorOriginal: hasIndividualDiscount && Number(turno.precioLista || 0) > 0 ? Number(turno.precioLista) : storedBase,
         valorTotal: Number(turno.valorTotal || 0),
         bonificacion: Number(turno.bonificacion || 0),
         hasPriceUpdate: false,
