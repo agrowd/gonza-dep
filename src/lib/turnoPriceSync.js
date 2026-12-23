@@ -141,6 +141,17 @@ export async function syncActiveFutureTurnosPrices(prisma, targetTurnoId = null)
         }
       }
 
+      // Preservar descuento individual por cliente / puntual si existe (D-216)
+      const indivPct = Number(turno.descuentoIndividualPorcentaje || 0);
+      const storedIndivMonto = Number(turno.descuentoIndividualMonto || 0);
+      let newDescuentoIndivMonto = storedIndivMonto;
+      if (indivPct > 0) {
+        newDescuentoIndivMonto = Math.round(newValorTotal * (indivPct / 100));
+        newValorTotal = Math.max(0, newValorTotal - newDescuentoIndivMonto);
+      } else if (storedIndivMonto > 0) {
+        newValorTotal = Math.max(0, newValorTotal - storedIndivMonto);
+      }
+
       // Reconstruir array de zonas con los precios de catálogo vigentes
       let newZonasString = turno.zonas;
       if (isJsonArray && matchedZoneObjs.length > 0) {
@@ -170,6 +181,7 @@ export async function syncActiveFutureTurnosPrices(prisma, targetTurnoId = null)
         storedValorTotal !== newValorTotal ||
         storedBonificacion !== newBonificacion ||
         storedSaldo !== newSaldo ||
+        storedIndivMonto !== newDescuentoIndivMonto ||
         newZonasString !== turno.zonas;
 
       if (isChanged) {
@@ -179,7 +191,8 @@ export async function syncActiveFutureTurnosPrices(prisma, targetTurnoId = null)
             valorTotal: newValorTotal,
             bonificacion: newBonificacion,
             saldoPendiente: newSaldo,
-            zonas: newZonasString
+            zonas: newZonasString,
+            ...(indivPct > 0 ? { descuentoIndividualMonto: newDescuentoIndivMonto } : {})
           }
         });
 

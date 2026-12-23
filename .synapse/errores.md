@@ -900,3 +900,9 @@ Next.js 16.2.9 con Turbopack intenta descargar y procesar binarios tipográficos
 **Root Cause:** `getUpdatedTurnoPrices(turno)` en `src/app/admin/agenda/page.js` solo preservaba `turno.valorTotal` para estados históricos (`REALIZADO`/`CANCELADO`/`NO_ASISTIO`), recalculando desde el catálogo de zonas para turnos `SEÑADO` e ignorando `descuentoIndividualMonto`.
 **Solución:** Preservar `Number(turno.valorTotal || 0)` y `valorOriginal = precioLista` también cuando `descuentoIndividualPorcentaje > 0` o `descuentoIndividualMonto > 0`.
 **Estado:** ✅ FIXED
+
+## ERR-89: `turnoPriceSync.js` sobrescribía `valorTotal` con descuento individual + caja duplicada en `agenda/page.js` (23/12/2026)
+**Síntoma:** Tras aplicar 35% de descuento puntual (`$59.800` sobre `$92.000`) en Pablo Dominguez, al recargar `valorTotal` volvió a `$96.000` en BD y el desglose aparecía duplicado en el modal.
+**Root Cause:** `syncActiveFutureTurnosPrices` (`src/lib/turnoPriceSync.js`) recalculaba `newValorTotal` desde el catálogo sin aplicar `descuentoIndividualPorcentaje`/`descuentoIndividualMonto`, sobrescribiendo el monto descontado en PostgreSQL. Además, un reemplazo previo había duplicado el bloque de desglose en `src/app/admin/agenda/page.js`.
+**Solución:** Aplicado `descuentoIndividualPorcentaje`/`descuentoIndividualMonto` en `turnoPriceSync.js`, eliminada la copia duplicada en `agenda/page.js`, y restaurado el turno `1d5f0a92-7c12-4809-b2e2-081e18d56ce7` de Pablo Dominguez a `$59.800`.
+**Estado:** ✅ FIXED

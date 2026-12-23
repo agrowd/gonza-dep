@@ -7484,42 +7484,13 @@ export default function AgendaPage() {
                               </div>
                             )}
 
-                            {(Number(selectedTurno.descuentoIndividualMonto || 0) > 0 || Number(selectedTurno.promoDescuentoMonto || 0) > 0) && (
-                              <div style={{ gridColumn: '1 / -1', backgroundColor: 'rgba(148, 163, 184, 0.1)', borderRadius: '8px', padding: '0.5rem 0.75rem', marginBottom: '0.25rem', display: 'flex', flexDirection: 'column', gap: '0.25rem', fontSize: '0.8rem' }}>
-                                {Number(selectedTurno.precioLista || 0) > 0 && (
-                                  <div className={styles.detailRowBetween}>
-                                    <span style={{ color: 'var(--text-secondary)' }}>Precio de lista</span>
-                                    <span style={{ fontWeight: 600 }}>${Number(selectedTurno.precioLista).toLocaleString('es-AR')}</span>
-                                  </div>
-                                )}
-                                {Number(selectedTurno.promoDescuentoMonto || 0) > 0 && (
-                                  <div className={styles.detailRowBetween}>
-                                    <span style={{ color: '#0369a1' }}>Promo por zonas</span>
-                                    <span style={{ fontWeight: 600, color: '#0369a1' }}>-${Number(selectedTurno.promoDescuentoMonto).toLocaleString('es-AR')}</span>
-                                  </div>
-                                )}
-                                {Number(selectedTurno.descuentoIndividualMonto || 0) > 0 && (
-                                  <div className={styles.detailRowBetween}>
-                                    <span style={{ color: '#92400e', fontWeight: 600 }}>
-                                      Descuento individual ({Number(selectedTurno.descuentoIndividualPorcentaje || 0)}%)
-                                    </span>
-                                    <span style={{ fontWeight: 700, color: '#92400e' }}>-${Number(selectedTurno.descuentoIndividualMonto).toLocaleString('es-AR')}</span>
-                                  </div>
-                                )}
-                                <div className={styles.detailRowBetween} style={{ borderTop: '1px dashed rgba(148, 163, 184, 0.45)', paddingTop: '0.2rem', marginTop: '0.1rem' }}>
-                                  <span style={{ fontWeight: 700 }}>Total final</span>
-                                  <span style={{ fontWeight: 800 }}>${Number(dynPrices.valorTotal).toLocaleString('es-AR')}</span>
-                                </div>
-                              </div>
-                            )}
-
                             {Boolean(selectedTurno.descuentoTipo && selectedTurno.descuentoTipo !== 'NINGUNO' && selectedTurno.descuentoTipo !== 'SIN_DESCUENTO' && (dynPrices.bonificacion > 0 || (selectedTurno.bonificacion && selectedTurno.bonificacion > 0))) && (
                               <div className={styles.detailRowBetween} style={{ gridColumn: '1 / -1' }}>
                                 <span className={styles.detailLabel} style={{ margin: 0, textAlign: 'left', flex: '1 1 auto', minWidth: 0, fontSize: '0.78rem', wordBreak: 'break-word' }}>
                                   Descuento Aplicado
                                 </span>
                                 <span className={styles.detailValue} style={{ color: '#ff5252', fontWeight: 700, margin: 0, textAlign: 'right', whiteSpace: 'nowrap', fontSize: '0.9rem', flexShrink: 0 }}>
-                                  -${Number(dynPrices.bonificacion || selectedTurno.bonificacion).toLocaleString('es-AR')} ({selectedTurno.descuentoTipo === 'PORCENTAJE' ? `${selectedTurno.descuentoValor || Math.round((dynPrices.bonificacion / dynPrices.valorOriginal) * 100)}%` : `$${Number(selectedTurno.descuentoValor || dynPrices.bonificacion).toLocaleString('es-AR')}`})
+                                  -${Number(dynPrices.bonificacion || selectedTurno.bonificacion).toLocaleString('es-AR')} ({selectedTurno.descuentoTipo === 'PORCENTAJE' ? `${selectedTurno.bonificacion ? Math.round((dynPrices.bonificacion / dynPrices.valorOriginal) * 100) : selectedTurno.descuentoValor}%` : ''})
                                 </span>
                               </div>
                             )}
