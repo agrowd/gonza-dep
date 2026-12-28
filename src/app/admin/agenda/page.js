@@ -8279,7 +8279,7 @@ export default function AgendaPage() {
                             }}
                             style={{ width: '1.1rem', height: '1.1rem', cursor: 'pointer', accentColor: '#2563eb' }}
                           />
-                          <span>🔄 Reprogramar &lt; 72hs Autogestión</span>
+                          <span>🔄 Reprogramar &lt; 48hs Autogestión</span>
                         </label>
 
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
