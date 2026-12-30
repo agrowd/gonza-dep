@@ -28,9 +28,43 @@ echo "=========================================================="
 echo "=== [$(date)] 3. Limpieza de backups locales (> 30 días) ==="
 echo "=========================================================="
 find "$BACKUP_DIR" -name "agenda_db_*.sql.gz" -mtime +30 -delete
+find "$BACKUP_DIR" -name "agenda_codigo_*.tar.gz" -mtime +30 -delete
+find "$BACKUP_DIR" -name "ia_codigo_*.tar.gz" -mtime +30 -delete
 
 echo "=========================================================="
-echo "=== [$(date)] 4. Limpieza en Google Drive (> 30 días) ==="
+echo "=== [$(date)] 4. Backup semanal de código (Domingos o --with-code) ==="
+echo "=========================================================="
+if [ "$(date +%u)" = "7" ] || [ "${1:-}" = "--with-code" ]; then
+  DATE_ONLY=$(date +"%Y%m%d")
+  AGENDA_CODE_TAR="${BACKUP_DIR}/agenda_codigo_${DATE_ONLY}.tar.gz"
+  IA_CODE_TAR="${BACKUP_DIR}/ia_codigo_${DATE_ONLY}.tar.gz"
+
+  tar -czf "$AGENDA_CODE_TAR" \
+    --exclude="node_modules" --exclude=".next" --exclude=".git" \
+    --exclude="backups" --exclude=".env" --exclude=".env.*" \
+    --exclude=".wwebjs_auth" --exclude=".wwebjs_cache" \
+    --exclude="*.log" --exclude="*.sql" --exclude="*.sql.gz" \
+    -C /srv gonzalo-dep
+  chmod 600 "$AGENDA_CODE_TAR"
+  rclone copy "$AGENDA_CODE_TAR" gdrive:AgendaBackups/ --log-level INFO
+
+  if [ -d "/srv/ia-gonzadep" ]; then
+    tar -czf "$IA_CODE_TAR" \
+      --exclude="node_modules" --exclude=".next" --exclude=".git" \
+      --exclude="backups" --exclude=".env" --exclude=".env.*" \
+      --exclude=".wwebjs_auth" --exclude=".wwebjs_cache" \
+      --exclude="*.log" --exclude="*.sql" --exclude="*.sql.gz" \
+      -C /srv ia-gonzadep
+    chmod 600 "$IA_CODE_TAR"
+    rclone copy "$IA_CODE_TAR" gdrive:AgendaBackups/ --log-level INFO
+  fi
+  echo "✅ Backup semanal de código subido a Google Drive (sin .env ni sesiones)."
+else
+  echo "ℹ️ Hoy no es domingo ($(date +%A)); se omite backup semanal de código."
+fi
+
+echo "=========================================================="
+echo "=== [$(date)] 5. Limpieza en Google Drive (> 30 días) ==="
 echo "=========================================================="
 rclone delete gdrive:AgendaBackups/ --min-age 30d || true
 

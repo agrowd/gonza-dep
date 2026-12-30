@@ -18,7 +18,7 @@
     "jspdf": "^4.2.1",
     "lucide-react": "^1.18.0",
     "mercadopago": "^3.1.0",
-    "next": "16.2.9",
+    "next": "16.5.3",
     "nodemailer": "^9.0.1",
     "pg": "^8.21.0",
     "prisma": "^7.8.0",
@@ -30,7 +30,7 @@
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
     "eslint": "^9",
-    "eslint-config-next": "16.2.9",
+    "eslint-config-next": "16.5.3",
     "ssh2": "^1.17.0",
     "tailwindcss": "^4"
   },
