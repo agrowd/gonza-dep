@@ -5,6 +5,7 @@ import SidebarNav from './SidebarNav.js';
 import styles from './layout.module.css';
 
 export const metadata = {
+  title: "Panel Administrativo | GONZALO Depilación para Hombres",
   robots: {
     index: false,
     follow: false,

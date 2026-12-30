@@ -3,8 +3,8 @@ import "./globals.css";
 export const dynamic = "force-dynamic";
 
 export const metadata = {
-  title: "Gonzalo | Depilación Láser Masculina",
-  description: "Agenda de turnos y reserva online para depilación definitiva de hombres con tecnología Soprano ICE.",
+  title: "Turnos online | GONZALO Depilación para Hombres",
+  description: "Reserva online de turnos para depilación láser masculina en GONZALO Depilación para Hombres con tecnología Soprano ICE.",
 };
 
 export const viewport = {
